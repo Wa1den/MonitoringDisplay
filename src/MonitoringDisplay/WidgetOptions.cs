@@ -4,7 +4,7 @@ using System.Linq;
 namespace MonitoringDisplay;
 
 /// <summary>
-/// Finer settings of one widget. Empty and zero mean "the default" (<see cref="WidgetOptions"/>),
+/// Finer settings of one widget. Empty, zero and false mean "the default" (<see cref="WidgetOptions"/>),
 /// so a file written before a setting existed keeps the panel looking as it did.
 /// </summary>
 public sealed class WidgetStyle
@@ -12,14 +12,29 @@ public sealed class WidgetStyle
     /// <summary>Accent colour as #rrggbb.</summary>
     public string Color { get; set; } = "";
 
-    /// <summary>What the chart of the CPU and GPU cards shows: "load" or "temp".</summary>
+    /// <summary>
+    /// What the chart shows: "load" or "temp" in the CPU and GPU cards, "ft" (frame time) or
+    /// "fps" in the game card.
+    /// </summary>
     public string Chart { get; set; } = "";
 
     /// <summary>Temperature from which the ring turns yellow, °C.</summary>
     public double Warn { get; set; }
 
-    /// <summary>Top of the frame time chart, ms.</summary>
+    /// <summary>CPU and GPU: no second temperature (CCD, hotspot) under the main one.</summary>
+    public bool HideSecondary { get; set; }
+
+    /// <summary>CPU and GPU: no device model in the card header.</summary>
+    public bool HideModel { get; set; }
+
+    /// <summary>Top of the frame time chart, ms, when the scale is fixed.</summary>
     public double FrameMax { get; set; }
+
+    /// <summary>Top of the FPS chart when the scale is fixed.</summary>
+    public double FpsMax { get; set; }
+
+    /// <summary>The game chart scales to the largest value on it instead of a fixed top.</summary>
+    public bool DynamicScale { get; set; }
 
     /// <summary>How long the player stays forward after the music stops, s.</summary>
     public int Hold { get; set; }
@@ -49,11 +64,21 @@ public static class WidgetOptions
     public static string Color(Config c, string id) =>
         Get(c, id).Color is { Length: 7 } color ? color : DefaultColors.GetValueOrDefault(id, "#c3c2b7");
 
-    public static string Chart(Config c, string id) => Get(c, id).Chart == "temp" ? "temp" : "load";
+    public static string Chart(Config c, string id) => id == "fps"
+        ? (Get(c, id).Chart == "fps" ? "fps" : "ft")
+        : (Get(c, id).Chart == "temp" ? "temp" : "load");
 
     public static double Warn(Config c, string id) => Get(c, id).Warn is > 0 and var w ? w : id == "gpu" ? 83 : 85;
 
+    public static bool ShowSecondary(Config c, string id) => !Get(c, id).HideSecondary;
+
+    public static bool ShowModel(Config c, string id) => !Get(c, id).HideModel;
+
     public static double FrameMax(Config c) => Get(c, "fps").FrameMax is > 0 and var m ? m : 40;
+
+    public static double FpsMax(Config c) => Get(c, "fps").FpsMax is > 0 and var m ? m : 165;
+
+    public static bool DynamicScale(Config c) => Get(c, "fps").DynamicScale;
 
     public static int Hold(Config c) => Get(c, "player").Hold is > 0 and var h ? h : 15;
 
@@ -78,6 +103,9 @@ public static class WidgetOptions
         color = Color(c, id),
         chart = Chart(c, id),
         warn = Warn(c, id),
-        max = id == "fps" ? FrameMax(c) : 0
+        secondary = ShowSecondary(c, id),
+        model = ShowModel(c, id),
+        // верх шкалы игры: 0 — по данным
+        max = id != "fps" || DynamicScale(c) ? 0 : Chart(c, id) == "fps" ? FpsMax(c) : FrameMax(c)
     });
 }

@@ -43,6 +43,8 @@ public sealed class MediaSource : IDisposable
     byte[]? _cover;
     string? _coverMime;
     string? _coverKey;
+    string? _previousCover;          // обложка прошлого трека: совпадение с ней значит, что новая ещё не пришла
+    DateTime _coverRetryUntil;
     bool _logged;
 
     public MediaSource(Func<int> holdSeconds)
@@ -142,8 +144,17 @@ public sealed class MediaSource : IDisposable
         if (id != _trackId)
         {
             _trackId = id;
+            _previousCover = _coverKey;
+            _coverRetryUntil = DateTime.UtcNow.AddSeconds(10);
             ReadCover(props?.Thumbnail);
             Log.Write("медиа", $"{app}: {artist} — {title}");
+        }
+        else if (DateTime.UtcNow < _coverRetryUntil && (_coverKey == null || _coverKey == _previousCover))
+        {
+            // Название трека приходит раньше обложки: на смене трека плеер ещё отдаёт прежнюю
+            // картинку или никакой (замечено пользователем на Яндекс Музыке 05.12.2026).
+            // Обложка перечитывается, пока не сменится, но не дольше 10 секунд.
+            ReadCover(props?.Thumbnail);
         }
 
         lock (_gate)

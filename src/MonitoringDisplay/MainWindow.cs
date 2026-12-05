@@ -630,6 +630,15 @@ public sealed partial class MainWindow : Window
         Touch();
     }
 
+    public sealed record Swatch(string Name, Brush Brush);
+
+    static readonly DataTemplate SwatchTemplate = (DataTemplate)System.Windows.Markup.XamlReader.Parse(
+        "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>" +
+        "<StackPanel Orientation='Horizontal'>" +
+        "<Border Width='14' Height='14' CornerRadius='4' Margin='0,0,10,0' VerticalAlignment='Center' Background='{Binding Brush}'/>" +
+        "<TextBlock Text='{Binding Name}' VerticalAlignment='Center'/>" +
+        "</StackPanel></DataTemplate>");
+
     /// <summary>
     /// The accent colour of a widget, chosen from the palette, with a swatch beside each name:
     /// a colour named in words only is a guess.
@@ -637,19 +646,14 @@ public sealed partial class MainWindow : Window
     UIElement ColorPicker(string id, string? help = null)
     {
         string current = WidgetOptions.Color(_settings, id);
-        var box = new ComboBox { Margin = new Thickness(0, 2, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Left };
+
+        // Пункты — данные с шаблоном, а не готовые элементы: элемент в поле выбранного Fluent
+        // ставит по центру, а шаблон данных — по левому краю, как обычный текст.
+        var box = new ComboBox { Margin = new Thickness(0, 2, 0, 0), ItemTemplate = SwatchTemplate };
         int selected = -1;
         foreach (var (name, hex) in WidgetOptions.Palette)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(new Border
-            {
-                Width = 14, Height = 14, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 10, 0),
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)),
-                VerticalAlignment = VerticalAlignment.Center
-            });
-            row.Children.Add(new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center });
-            box.Items.Add(row);
+            box.Items.Add(new Swatch(name, new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex))));
             if (string.Equals(hex, current, StringComparison.OrdinalIgnoreCase)) selected = box.Items.Count - 1;
         }
         box.SelectedIndex = selected;
@@ -687,18 +691,66 @@ public sealed partial class MainWindow : Window
                 if (_rebuildingUi) return;
                 WidgetOptions.Edit(_settings, id).Warn = v;
                 WidgetEdited();
-            }, " °C", "С этой температуры кольцо становится жёлтым. Цифры остаются белыми: красный и жёлтый текст на тёмном фоне читается хуже."))));
+            }, " °C", "С этой температуры кольцо становится жёлтым. Цифры остаются белыми: красный и жёлтый текст на тёмном фоне читается хуже."),
+            Ui.Check(id == "cpu" ? "Температура CCD под основной" : "Горячая точка под основной температурой",
+                     WidgetOptions.ShowSecondary(_settings, id), v =>
+            {
+                if (_rebuildingUi) return;
+                WidgetOptions.Edit(_settings, id).HideSecondary = !v;
+                WidgetEdited();
+            }),
+            Ui.Check("Модель в заголовке карточки", WidgetOptions.ShowModel(_settings, id), v =>
+            {
+                if (_rebuildingUi) return;
+                WidgetOptions.Edit(_settings, id).HideModel = !v;
+                WidgetEdited();
+            }))));
     }
 
-    UIElement GamePage() => Scroll(Stack(Card(
-        Ui.Header("Игра"),
-        ColorPicker("fps", "Цвет графика времени кадра."),
-        Ui.Slider("Верх шкалы времени кадра", WidgetOptions.FrameMax(_settings), 20, 100, 5, v =>
+    /// <summary>The game card: colour, which chart, and how the top of its scale is set.</summary>
+    UIElement GamePage()
+    {
+        bool fps = WidgetOptions.Chart(_settings, "fps") == "fps";
+        bool dynamic = WidgetOptions.DynamicScale(_settings);
+
+        var items = new List<UIElement>
         {
-            if (_rebuildingUi) return;
-            WidgetOptions.Edit(_settings, "fps").FrameMax = v;
-            WidgetEdited();
-        }, " мс", "Кадры дольше этого значения упираются в верх графика. При 40 мс видны фризы до 25 кадров в секунду; на слабой игре шкалу стоит поднять."))));
+            Ui.Header("Игра"),
+            ColorPicker("fps", "Цвет графика."),
+            Ui.Combo("График", new[] { "ft", "fps" }, fps ? "fps" : "ft",
+                     c => c == "fps" ? "FPS за 5 минут" : "Время кадра за 30 секунд", c =>
+            {
+                if (_rebuildingUi) return;
+                WidgetOptions.Edit(_settings, "fps").Chart = c;
+                WidgetEdited();
+                ShowPage(_page);   // ползунок верха шкалы свой у каждого графика
+            }, "Время кадра показывает каждый фриз отдельным пиком. FPS за несколько минут показывает, как держится частота кадров в целом."),
+            Ui.Check("Шкала по наибольшему значению", dynamic, v =>
+            {
+                if (_rebuildingUi) return;
+                WidgetOptions.Edit(_settings, "fps").DynamicScale = v;
+                WidgetEdited();
+                ShowPage(_page);
+            }, "Верх шкалы подстраивается под наибольшее значение на графике. Без галки верх задаётся ползунком ниже, и график разных игр сравним между собой.")
+        };
+
+        if (!dynamic)
+            items.Add(fps
+                ? Ui.Slider("Верх шкалы FPS", WidgetOptions.FpsMax(_settings), 30, 360, 5, v =>
+                  {
+                      if (_rebuildingUi) return;
+                      WidgetOptions.Edit(_settings, "fps").FpsMax = v;
+                      WidgetEdited();
+                  }, "", "Обычно ставится частота обновления монитора: выше неё кадры всё равно не видны.")
+                : Ui.Slider("Верх шкалы времени кадра", WidgetOptions.FrameMax(_settings), 20, 100, 5, v =>
+                  {
+                      if (_rebuildingUi) return;
+                      WidgetOptions.Edit(_settings, "fps").FrameMax = v;
+                      WidgetEdited();
+                  }, " мс", "Кадры дольше этого значения упираются в верх графика. При 40 мс видны фризы до 25 кадров в секунду; на слабой игре шкалу стоит поднять."));
+
+        return Scroll(Stack(Card(items.ToArray())));
+    }
 
     UIElement NetPage() => Scroll(Stack(Card(
         Ui.Header("Сеть"),
