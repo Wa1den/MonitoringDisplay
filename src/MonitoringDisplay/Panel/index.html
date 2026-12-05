@@ -122,6 +122,8 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .ses.run i{background:var(--t1);animation:pulse 1.6s infinite}
 .ses.ask i{background:var(--warn)}
 .ses.ask .s{color:var(--warn)}
+.ses.idle i{border:3px solid var(--t3)}
+.ses.idle .s{color:var(--t3)}
 @keyframes pulse{50%{opacity:.25}}
 
 /* игра */
@@ -282,7 +284,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
   </section>
 
   <section class="card" data-w="claude">
-    <div class="hd"><span class="lbl" style="--c:var(--ai)">Claude</span></div>
+    <div class="hd"><span class="lbl" style="--c:var(--ai)">Claude</span><span class="r claudeCount"></span></div>
     <div class="quotas">
       <div class="quota">
         <div class="gauge" data-gauge="claude.h5" data-min="0" data-max="100" data-warn="90" data-stroke="13" style="--c:var(--ai)">
@@ -521,13 +523,20 @@ function renderCards(){
     `<div class="bar" style="--c:var(--ssd)"><i style="width:${d.total ? (1 - d.free / d.total) * 100 : 0}%"></i></div></div>`).join('');
   all('.drives').forEach(e => e.innerHTML = drives);
 
-  const c = S.claude;
-  setText('.h5reset', c ? 'resets ' + (c.h5reset || '—') : 'no data');
-  setText('.wkreset', c ? 'resets ' + (c.wkreset || '—') : '');
-  const sessions = c && c.sessions && c.sessions.length
-    ? c.sessions.slice(0, 2).map(x => `<div class="ses ${x.state}"><i></i><span>${x.name}</span><span class="s">${x.state === 'ask' ? 'waiting' : x.state === 'run' ? 'working' : 'done'}</span></div>`).join('')
-    : '';
+  // Claude: лимиты от мода, сессии из ~/.claude/sessions; busy — работает, idle — свободна,
+  // остальное — ждёт ответа
+  const c = S.claude || {};
+  const noLimits = c.h5 == null && c.wk == null;
+  setText('.h5reset', noLimits ? 'no limits' : 'resets ' + (c.h5reset || '—'));
+  setText('.wkreset', noLimits ? '' : 'resets ' + (c.wkreset || '—'));
+  const esc = t => String(t).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
+  const sessions = (c.sessions || []).map(x => {
+    const cls = x.state === 'busy' ? 'run' : x.state === 'idle' ? 'idle' : 'ask';
+    const what = cls === 'run' ? 'working' : cls === 'ask' ? 'waiting' : 'idle';
+    return `<div class="ses ${cls}"><i></i><span>${esc(x.name)}</span><span class="s">${what}</span></div>`;
+  }).join('') || '<div class="ses idle"><i></i><span>no sessions</span><span class="s"></span></div>';
   all('.sessions').forEach(e => e.innerHTML = sessions);
+  setText('.claudeCount', c.count > 2 ? c.count + ' sessions' : '');
 
   renderPlayer();
 
