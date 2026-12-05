@@ -25,13 +25,15 @@ public sealed class Host : IDisposable
     const int HistoryLength = 600;    // 10 минут по секунде
     const int FrameHistoryLength = 150;   // 30 секунд по 0,2 с
 
-    static readonly string[] Charted = { "cpu.load", "gpu.load", "cpu.temp", "gpu.temp" };
+    static readonly string[] Charted = { "cpu.load", "gpu.load", "cpu.temp", "gpu.temp", "net.down", "net.up" };
 
     readonly RunOptions _options;
     readonly Config _config;
     readonly AidaSource _aida = new();
     readonly RtssSource _rtss = new();
     readonly MediaSource _media = new();
+    readonly PingSource _ping;
+    DateTime _netBusySince = DateTime.MinValue, _netBusyUntil = DateTime.MinValue;
 
     /// <summary>The track for the window's status readout.</summary>
     public Track? Track => _media.Current;
@@ -139,10 +141,31 @@ public sealed class Host : IDisposable
         _disks = new DiskSource(_config);
 
         PanelView.Covers = _media.Cover;
+        _ping = new PingSource(() => _config.PingHost);
         _window = new PanelWindow(options.Sandbox, options.PanelDir);
         AddView(_window.View);
 
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaysChanged;
+    }
+
+    /// <summary>
+    /// The condition of the network widget: traffic above the threshold for 3 s in a row, held
+    /// 10 s after it drops, so a single burst or a short gap in a download does not swap cards.
+    /// </summary>
+    bool NetBusy(double? downKb, double? upKb)
+    {
+        var now = DateTime.UtcNow;
+        double mb = ((downKb ?? 0) + (upKb ?? 0)) / 1024;
+        if (mb > _config.NetTriggerMBps)
+        {
+            if (_netBusySince == DateTime.MinValue) _netBusySince = now;
+            if (now - _netBusySince >= TimeSpan.FromSeconds(3)) _netBusyUntil = now.AddSeconds(10);
+        }
+        else
+        {
+            _netBusySince = DateTime.MinValue;
+        }
+        return now < _netBusyUntil;
     }
 
     public void Start()
@@ -281,6 +304,13 @@ public sealed class Host : IDisposable
         s["vram.temp"] = a.Num("TGPU1MEM");
         s["vram.volt"] = a.Num("VGPU1");
 
+        // сеть: первый адаптер в AIDA64, КБ/с
+        double? down = a.Num("SNIC1DLRATE"), up = a.Num("SNIC1ULRATE");
+        s["net.down"] = down;
+        s["net.up"] = up;
+        s["net.ping"] = _ping.Ms;
+        s["net.pinging"] = _config.PingHost.Trim().Length > 0;
+
         if (DateTime.UtcNow >= _nextDisks)
         {
             _nextDisks = DateTime.UtcNow.AddSeconds(10);
@@ -302,7 +332,7 @@ public sealed class Host : IDisposable
         };
 
         // условия виджетов «по условию»; у Claude источника пока нет
-        s["active"] = new Dictionary<string, bool> { ["player"] = _media.Active, ["claude"] = false };
+        s["active"] = new Dictionary<string, bool> { ["player"] = _media.Active, ["claude"] = false, ["net"] = NetBusy(down, up) };
 
         var game = _options.FakeGame ? FakeGame() : _rtss.Take();
         double?[] frames = Array.Empty<double?>();
@@ -414,6 +444,7 @@ public sealed class Host : IDisposable
         _timer.Stop();
         _rtss.Dispose();
         _media.Dispose();
+        _ping.Dispose();
         _window.Close();
     }
 }

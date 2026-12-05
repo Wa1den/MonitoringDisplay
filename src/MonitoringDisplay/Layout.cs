@@ -68,6 +68,7 @@ public static class Layouts
         new("disks", "Диски", new[] { SlotKind.Small }, null),
         new("claude", "Claude", new[] { SlotKind.Small }, "есть активные задачи"),
         new("player", "Плеер", new[] { SlotKind.Small }, "играет музыка"),
+        new("net", "Сеть", new[] { SlotKind.Small }, "трафик выше порога"),
     };
 
     public static WidgetInfo? Find(string id) => Widgets.FirstOrDefault(w => w.Id == id);
