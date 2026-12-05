@@ -1,0 +1,10 @@
+# сборка .NET
+bin/
+obj/
+dist/
+
+# заметки для Claude Code, живут вне репозитория
+CLAUDE.md
+
+# журнал
+*.log
