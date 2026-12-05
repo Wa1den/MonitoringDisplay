@@ -5,29 +5,33 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Shell;
 using System.Windows.Threading;
 
 namespace MonitoringDisplay;
 
 /// <summary>
-/// The settings window, built in code like the neighbouring programs (Docs/Интерфейс.md):
-/// sections on the left, the page in the middle, the panel's state and its Show/Hide button
-/// on the right.
+/// The settings window, laid out as CaseLight (Docs/Интерфейс.md): sections on the left, the
+/// page in the middle, the canvas with a live copy of the panel on the right. The title bar
+/// carries the Show/Hide button and the canvas switch over the page, and the canvas tools over
+/// the canvas.
 ///
-/// Edits apply live and reach the disk on Apply. The shown state, the screen picked from the
-/// tray and the window geometry are not edits and are written straight away.
+/// Edits apply live and reach the disk on Apply. The shown state, the canvas switch, the screen
+/// picked from the tray and the window geometry are not edits and are written straight away.
 /// </summary>
-public sealed class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
     const double PageWidth = 470;
-    const double SideMinWidth = 300;
+    const double CanvasMinWidth = 420;
     const double CardGutter = 14;   // полоса прокрутки Fluent ложится поверх содержимого
 
-    static readonly string[] Sections = { "Экран", "Погода", "Диски", "Общее" };
-    static readonly string[] Glyphs = { "", "", "", "" };
+    const int LayoutSection = 0;
+    static readonly string[] Sections = { "Раскладка", "Экран", "Погода", "Диски", "Общее" };
+    static readonly string[] Glyphs = { "", "", "", "", "" };
 
     readonly Config _settings;
     Config _saved;
@@ -37,14 +41,26 @@ public sealed class MainWindow : Window
     readonly DispatcherTimer _ui = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly DispatcherTimer _weatherDelay = new() { Interval = TimeSpan.FromSeconds(1.5) };
 
+    DockPanel _root = null!;
     ListBox _nav = null!;
     DockPanel _rail = null!;
+    StackPanel _titleName = null!;
     ContentControl _pageHost = null!;
     Border _dirtyBar = null!;
     TextBlock _status = null!;
     Button _toggle = null!;
-    TextBlock _sideScreen = null!, _sideState = null!, _sideAida = null!, _sideGame = null!, _sideWeather = null!;
-    TextBlock? _weatherNow;
+    CheckBox _canvasToggle = null!;
+    StackPanel _canvasTools = null!;
+    ToggleButton _mainScreenButton = null!, _gameScreenButton = null!;
+    CheckBox _triggersToggle = null!;
+    ColumnDefinition _canvasColumn = null!;
+    Grid _canvasHost = null!;
+    PanelView _canvas = null!;
+    TextBlock? _stateScreen, _statePanel, _stateAida, _stateGame, _stateWeather, _weatherNow;
+
+    string _screen = Layouts.Main;   // экран раскладки на холсте и на странице
+    int _selected = -1;
+    double? _wideWidth;
 
     bool _rebuildingUi;
     int _page;
@@ -66,12 +82,12 @@ public sealed class MainWindow : Window
         _saved = _settings.Clone();
 
         Title = "MonitoringDisplay" + (sandbox ? " — sandbox" : "");
-        MinHeight = 420;
+        Icon = Logo(32);
+        MinHeight = 480;
         RestoreWindowGeometry();
 
         // Свёрнутым окно должно стать до Show, иначе секунду стоит пустой рамкой
-        // (Docs/Интерфейс.md, «Запуск свёрнутым»). В песочнице не сворачивается: свёрнутое окно
-        // WPF не рисует, и снимать было бы нечего.
+        // (Docs/Интерфейс.md, «Запуск свёрнутым»). В песочнице не сворачивается.
         if ((startMinimized || _settings.StartMinimized) && !sandbox)
         {
             WindowState = WindowState.Minimized;
@@ -104,7 +120,10 @@ public sealed class MainWindow : Window
             foreach (var c in new[] { _settings, _saved }) { c.ScreenModel = m.Model; c.ScreenDevice = m.DeviceName; }
             _saved.Save();
         };
+        _host.SlotClicked += i => Dispatcher.BeginInvoke(() => SelectSlot(i, fromCanvas: true));
 
+        _canvas = _host.CreatePreview();
+        SetupChrome();
         Content = BuildLayout();
         Ui.WatchTheme(this);
 
@@ -113,7 +132,8 @@ public sealed class MainWindow : Window
         Loaded += (_, _) =>
         {
             RebuildSections();
-            FitMinWidth();
+            ApplyCanvasVisibility();
+            SyncPreview();
             _ui.Tick += (_, _) => OnTick();
             _ui.Start();
             OnTick();
@@ -140,15 +160,29 @@ public sealed class MainWindow : Window
 
     static string Version => typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "—";
 
-    // ---- раскладка --------------------------------------------------------
+    // ---- каркас -----------------------------------------------------------
 
     UIElement BuildLayout()
     {
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PageWidth) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = SideMinWidth });
+        _canvasColumn = new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) };
+        grid.ColumnDefinitions.Add(_canvasColumn);
 
+        // полоса заголовка — первая строка той же сетки: над каждым столбцом стоит своё
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(TitleHeight) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        // ---- заголовок
+        _titleName = BuildTitleName();
+        grid.Children.Add(_titleName);
+        grid.Children.Add(BuildTitleActions());
+        _canvasTools = BuildCanvasTools();
+        Grid.SetColumn(_canvasTools, 2);
+        grid.Children.Add(_canvasTools);
+
+        // ---- слева разделы
         _nav = new ListBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Top };
         ScrollViewer.SetHorizontalScrollBarVisibility(_nav, ScrollBarVisibility.Disabled);
         var itemStyle = new Style(typeof(ListBoxItem));
@@ -163,10 +197,11 @@ public sealed class MainWindow : Window
 
         _rail = new DockPanel { Margin = new Thickness(6, 12, 6, 12) };
         _rail.Children.Add(_nav);
-        Grid.SetColumn(_rail, 0);
+        Grid.SetRow(_rail, 1);
         grid.Children.Add(_rail);
 
-        var page = new Grid { Margin = new Thickness(0, 12, 0, 12) };
+        // ---- по центру страница и полоса несохранённого
+        var page = new Grid { Margin = new Thickness(0, 12, 12, 12) };
         page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _pageHost = new ContentControl();
@@ -174,106 +209,136 @@ public sealed class MainWindow : Window
         _dirtyBar = BuildDirtyBar();
         Grid.SetRow(_dirtyBar, 1);
         page.Children.Add(_dirtyBar);
+        Grid.SetRow(page, 1);
         Grid.SetColumn(page, 1);
         grid.Children.Add(page);
 
-        var side = BuildSide();
-        Grid.SetColumn(side, 2);
-        grid.Children.Add(side);
+        // ---- справа холст: копия панели с пропорциями экрана 16:9
+        _canvasHost = new Grid { Margin = new Thickness(0, 12, 12, 12) };
+        _canvas.HorizontalAlignment = HorizontalAlignment.Center;
+        _canvas.VerticalAlignment = VerticalAlignment.Top;
+        _canvasHost.Children.Add(_canvas);
+        _canvasHost.SizeChanged += (_, _) => FitCanvas();
+        Grid.SetRow(_canvasHost, 1);
+        Grid.SetColumn(_canvasHost, 2);
+        grid.Children.Add(_canvasHost);
 
-        // полоса статуса за пределами сетки: растянутая через ColumnSpan, она раздвигала бы столбцы
-        _status = new TextBlock { Foreground = Ui.FgDim, FontSize = Ui.TextSize, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-        var bottom = new DockPanel { Margin = new Thickness(12, 0, 12, 10) };
-        bottom.Children.Add(_status);
+        // ---- низ: статус, за пределами сетки, чтобы длинная строка не раздвигала столбцы
+        _status = new TextBlock
+        {
+            Foreground = Ui.FgDim,
+            FontSize = Ui.TextSize,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 12, 8),
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
 
-        var root = new DockPanel();
-        DockPanel.SetDock(bottom, Dock.Bottom);
-        root.Children.Add(bottom);
-        root.Children.Add(grid);
-        return root;
+        _root = new DockPanel();
+        DockPanel.SetDock(_status, Dock.Bottom);
+        _root.Children.Add(_status);
+        _root.Children.Add(grid);
+        return _root;
+    }
+
+    /// <summary>The panel on screen: one button whose caption follows the state, and the canvas switch.</summary>
+    FrameworkElement BuildTitleActions()
+    {
+        _toggle = Ui.Btn("Скрыть", TogglePanel, accent: true);
+        _toggle.Margin = new Thickness(0);
+        _toggle.MinWidth = 96;   // одна ширина на обе подписи, чтобы флажок рядом не сдвигался
+
+        _canvasToggle = (CheckBox)Ui.Check("Холст", _settings.ShowCanvas, v =>
+        {
+            if (_rebuildingUi) return;
+            _settings.ShowCanvas = _saved.ShowCanvas = v;
+            _saved.Save();
+            ApplyCanvasVisibility();
+        });
+        _canvasToggle.Margin = new Thickness(16, 0, 0, 0);
+
+        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        row.Children.Add(_toggle);
+        row.Children.Add(_canvasToggle);
+
+        // заголовок перетаскивает окно везде, кроме помеченного; признак наследуется
+        WindowChrome.SetIsHitTestVisibleInChrome(row, true);
+        Grid.SetColumn(row, 1);
+        return row;
+    }
+
+    /// <summary>Over the canvas: which screen it shows, and whether conditional widgets are shown as if their condition held.</summary>
+    StackPanel BuildCanvasTools()
+    {
+        ToggleButton ScreenButton(string screen)
+        {
+            var b = new ToggleButton { Content = Layouts.ScreenTitle(screen), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 4, 0) };
+            b.Click += (_, _) => ChooseScreen(screen);
+            return b;
+        }
+        _mainScreenButton = ScreenButton(Layouts.Main);
+        _gameScreenButton = ScreenButton(Layouts.Game);
+
+        _triggersToggle = (CheckBox)Ui.Check("По условию", false, v => SyncPreview());
+        _triggersToggle.Margin = new Thickness(12, 0, 0, 0);
+        _triggersToggle.ToolTip = "Показывает на холсте виджеты «по условию» так, будто их условие выполнено.";
+
+        var tools = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, _captionWidth + CaptionGap, 0)
+        };
+        tools.Children.Add(_mainScreenButton);
+        tools.Children.Add(_gameScreenButton);
+        tools.Children.Add(_triggersToggle);
+        WindowChrome.SetIsHitTestVisibleInChrome(tools, true);
+        return tools;
     }
 
     Border BuildDirtyBar()
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(new TextBlock
+        var text = new TextBlock
         {
             Text = "Есть несохранённые изменения",
             Foreground = Ui.Warn,
             FontSize = Ui.TextSize,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 12, 0)
-        });
-        row.Children.Add(Ui.Btn("Применить", ApplySettings, accent: true));
-        row.Children.Add(Ui.Btn("Отмена", CancelSettings));
+            TextWrapping = TextWrapping.Wrap
+        };
+        var apply = Ui.Btn("Применить", ApplySettings, accent: true);
+        var cancel = Ui.Btn("Отмена", CancelSettings);
+        cancel.Margin = new Thickness(0);
 
-        var bar = Ui.Card(row);
-        bar.Margin = new Thickness(0, 8, CardGutter, 0);
-        bar.Visibility = Visibility.Collapsed;
-        return bar;
+        var dock = new DockPanel();
+        DockPanel.SetDock(cancel, Dock.Right);
+        DockPanel.SetDock(apply, Dock.Right);
+        dock.Children.Add(cancel);
+        dock.Children.Add(apply);
+        dock.Children.Add(text);
+
+        var card = Ui.Card(dock);
+        card.Padding = new Thickness(12);
+        card.Margin = new Thickness(0, 10, CardGutter, 0);
+        card.Visibility = Visibility.Collapsed;
+        return card;
     }
 
     /// <summary>
-    /// The right column: where the panel is, the button that shows or hides it, and what the
-    /// sources answer. Built once and refreshed by the timer.
+    /// Sizes the canvas copy to the panel's 16:9 inside the column. WebView2 draws in a window
+    /// of its own and cannot be scaled by WPF, so it gets the size itself.
     /// </summary>
-    UIElement BuildSide()
+    void FitCanvas()
     {
-        var side = new StackPanel { Margin = new Thickness(0, 12, 12, 12) };
-
-        _sideScreen = Ui.Value();
-        _sideState = Ui.Value();
-        _toggle = Ui.Btn("Скрыть", TogglePanel, accent: true);
-        _toggle.MinWidth = 110;   // подпись меняется, кнопка не должна прыгать
-        _toggle.Margin = new Thickness(0, 10, 0, 0);
-        _toggle.HorizontalAlignment = HorizontalAlignment.Left;
-
-        var panel = new StackPanel();
-        panel.Children.Add(SideHeader("Панель"));
-        panel.Children.Add(Ui.Readout("Экран", _sideScreen));
-        panel.Children.Add(Ui.Readout("Состояние", _sideState));
-        panel.Children.Add(_toggle);
-        var panelCard = Ui.Card(panel);
-        panelCard.Margin = new Thickness(0, 0, 0, 12);
-        side.Children.Add(panelCard);
-
-        _sideAida = Ui.Value();
-        _sideGame = Ui.Value();
-        _sideWeather = Ui.Value();
-        var sources = new StackPanel();
-        sources.Children.Add(SideHeader("Источники"));
-        sources.Children.Add(Ui.Readout("AIDA64", _sideAida, "Значения из общей памяти AIDA64. Если значений нет, AIDA64 не запущена или в её настройках выключена выгрузка: Preferences → Hardware Monitoring → External Applications."));
-        sources.Children.Add(Ui.Readout("Игра", _sideGame, "Игрой считается программа на переднем плане, окно которой закрывает весь экран и для которой RivaTuner Statistics Server считает кадры."));
-        sources.Children.Add(Ui.Readout("Погода", _sideWeather));
-        side.Children.Add(Ui.Card(sources));
-
-        return side;
+        double w = _canvasHost.ActualWidth, h = _canvasHost.ActualHeight;
+        if (w < 10 || h < 10) return;
+        double cw = Math.Min(w, h * 16 / 9);
+        _canvas.Width = Math.Floor(cw);
+        _canvas.Height = Math.Floor(cw * 9 / 16);
     }
 
-    static TextBlock SideHeader(string text) => new()
-    {
-        Text = text,
-        Foreground = Ui.Fg,
-        FontWeight = FontWeights.SemiBold,
-        FontSize = Ui.TextSize,
-        Margin = new Thickness(0, 0, 0, 6)
-    };
-
-    void RefreshSide()
-    {
-        var screen = _host.Screen;
-        _sideScreen.Text = screen?.DisplayName ?? "не подключён";
-        _sideState.Text = screen == null ? "экрана нет" : _settings.PanelShown ? "показана" : "скрыта";
-        _toggle.Content = _settings.PanelShown ? "Скрыть" : "Показать";
-        _toggle.IsEnabled = screen != null;
-
-        _sideAida.Text = _host.AidaCount > 0 ? $"{_host.AidaCount} значений" : "нет данных";
-        _sideGame.Text = _host.GameName ?? "нет";
-        _sideWeather.Text = _host.WeatherStatus;
-        if (_weatherNow != null) _weatherNow.Text = _host.WeatherStatus;
-    }
-
-    // ---- страницы ---------------------------------------------------------
+    // ---- разделы ----------------------------------------------------------
 
     void RebuildSections()
     {
@@ -282,13 +347,14 @@ public sealed class MainWindow : Window
         for (int i = 0; i < Sections.Length; i++)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(new TextBlock { Text = Glyphs[i], FontFamily = Ui.IconFont, FontSize = 15, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center });
-            row.Children.Add(new TextBlock { Text = Sections[i], FontSize = Ui.TextSize, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = Glyphs[i], FontFamily = Ui.IconFont, FontSize = 16, Foreground = Ui.Fg, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = Sections[i], FontSize = Ui.TextSize, Foreground = Ui.Fg, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
             _nav.Items.Add(new ListBoxItem { Content = row });
         }
         _nav.SelectedIndex = _page;
         ShowPage(_page);
-        RefreshSide();
+        _canvasToggle.IsChecked = _settings.ShowCanvas;
+        RefreshState();
         Done();
     }
 
@@ -301,11 +367,13 @@ public sealed class MainWindow : Window
         bool was = _rebuildingUi;
         _rebuildingUi = true;
         _weatherNow = null;
+        _stateScreen = null;
         _pageHost.Content = index switch
         {
-            0 => ScreenPage(),
-            1 => WeatherPage(),
-            2 => DisksPage(),
+            0 => LayoutPage(),
+            1 => ScreenPage(),
+            2 => WeatherPage(),
+            3 => DisksPage(),
             _ => GeneralPage()
         };
         if (!was) Done();
@@ -318,10 +386,15 @@ public sealed class MainWindow : Window
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
     };
 
-    static UIElement Card(params UIElement[] items)
+    static Border Card(params UIElement[] items)
     {
         var stack = new StackPanel();
         foreach (var item in items) stack.Children.Add(item);
+
+        // первый заголовок карточки не добавляет свой отступ к её полю
+        if (stack.Children.Count > 0 && stack.Children[0] is FrameworkElement first)
+            first.Margin = new Thickness(first.Margin.Left, 0, first.Margin.Right, first.Margin.Bottom);
+
         var card = Ui.Card(stack);
         card.Margin = new Thickness(0, 0, CardGutter, 12);
         return card;
@@ -332,6 +405,109 @@ public sealed class MainWindow : Window
         var stack = new StackPanel();
         foreach (var item in items) stack.Children.Add(item);
         return stack;
+    }
+
+    // ---- раздел «Раскладка» -----------------------------------------------
+
+    /// <summary>
+    /// The places of the screen shown on the canvas, each with its widget and the one that
+    /// replaces it while its condition holds. A click on the canvas selects the place here.
+    /// </summary>
+    UIElement LayoutPage()
+    {
+        var stack = Stack(Card(
+            Ui.Combo("Экран", Layouts.Screens, _screen, Layouts.ScreenTitle, s =>
+            {
+                if (_rebuildingUi) return;
+                ChooseScreen(s);
+            }, "Основной экран показан всегда, игровой — пока идёт игра в полноэкранном режиме. Тот же выбор стоит над холстом."),
+            Ui.Note("Место выбирается щелчком по карточке на холсте. Виджет «по условию» встаёт на место основного, пока выполнено его условие, остальные карточки не двигаются.")));
+
+        var geometry = Layouts.Geometry(_screen);
+        var slots = _settings.PanelLayout[_screen];
+        Border? selectedCard = null;
+
+        for (int i = 0; i < geometry.Count; i++)
+        {
+            int index = i;
+            var kind = geometry[i];
+            var slot = slots[i];
+
+            var mains = Layouts.Widgets.Where(w => w.Fits.Contains(kind)).Select(w => w.Id).ToList();
+            var triggers = new List<string> { "" };
+            triggers.AddRange(Layouts.Widgets.Where(w => w.Condition != null && w.Fits.Contains(kind)).Select(w => w.Id));
+
+            var children = new List<UIElement>
+            {
+                Ui.Header(Layouts.PlaceTitle(_screen, i)),
+                Ui.Combo("Виджет", mains, slot.Main, id => Layouts.Find(id)!.Title + (kind == SlotKind.Small && id is "cpu" or "gpu" ? ", компактный" : ""), id =>
+                {
+                    if (_rebuildingUi) return;
+                    slot.Main = id;
+                    LayoutEdited(index);
+                })
+            };
+            if (triggers.Count > 1)
+                children.Add(Ui.Combo("По условию", triggers, slot.Trigger,
+                    id => id.Length == 0 ? "нет" : $"{Layouts.Find(id)!.Title}, когда {Layouts.Find(id)!.Condition}", id =>
+                    {
+                        if (_rebuildingUi) return;
+                        slot.Trigger = id;
+                        LayoutEdited(index);
+                    }, "Источников для плеера и Claude пока нет, условия у них не выполняются. Как виджет будет выглядеть, показывает галка «По условию» над холстом."));
+
+            var card = Card(children.ToArray());
+            if (i == _selected)
+            {
+                card.SetResourceReference(Border.BorderBrushProperty, "AccentFillColorDefaultBrush");
+                card.BorderThickness = new Thickness(2);
+                selectedCard = card;
+            }
+            card.PreviewMouseLeftButtonDown += (_, _) => { if (_selected != index) SelectSlot(index, fromCanvas: false); };
+            stack.Children.Add(card);
+        }
+
+        var scroll = Scroll(stack);
+        if (selectedCard != null) Dispatcher.BeginInvoke(() => selectedCard.BringIntoView(), DispatcherPriority.Loaded);
+        return scroll;
+    }
+
+    void LayoutEdited(int index)
+    {
+        _selected = index;
+        _host.LayoutChanged();
+        SyncPreview();
+        Touch();
+    }
+
+    void ChooseScreen(string screen)
+    {
+        if (_screen != screen) _selected = -1;
+        _screen = screen;
+        SyncPreview();
+        if (_page == LayoutSection) ShowPage(LayoutSection);
+    }
+
+    /// <summary>A place chosen on the canvas or on the page: the page shows it, the canvas outlines it.</summary>
+    void SelectSlot(int index, bool fromCanvas)
+    {
+        _selected = index;
+        SyncPreview();
+        if (fromCanvas && _page != LayoutSection)
+        {
+            _rebuildingUi = true;
+            _nav.SelectedIndex = LayoutSection;
+            Done();
+        }
+        // страница пересобирается после текущего события мыши, иначе щелчок уходит в уже снятую карточку
+        Dispatcher.BeginInvoke(() => ShowPage(LayoutSection), DispatcherPriority.Input);
+    }
+
+    void SyncPreview()
+    {
+        _mainScreenButton.IsChecked = _screen == Layouts.Main;
+        _gameScreenButton.IsChecked = _screen == Layouts.Game;
+        _host.SetPreview(_screen, _selected, _triggersToggle.IsChecked == true);
     }
 
     // ---- раздел «Экран» ---------------------------------------------------
@@ -347,18 +523,33 @@ public sealed class MainWindow : Window
             ? (_settings.ScreenModel.Length > 0 ? _settings.ScreenModel + " — не подключён" : "не выбран")
             : monitors.First(m => m.DeviceName == device).DisplayName;
 
-        return Scroll(Stack(Card(
-            Ui.Header("Экран панели"),
-            Ui.Combo("Экран", names, current, Caption, device =>
-            {
-                if (_rebuildingUi || device.Length == 0) return;
-                var m = monitors.First(x => x.DeviceName == device);
-                _settings.ScreenModel = m.Model;
-                _settings.ScreenDevice = m.DeviceName;
-                _host.ApplyScreen();
-                RefreshSide();
-                Touch();
-            }, "Экран запоминается по модели из EDID, поэтому перестановка кабеля между разъёмами видеокарты его не меняет. Если экран отключён, панель скрывается и возвращается, когда он появится снова."))));
+        _stateScreen = Ui.Value();
+        _statePanel = Ui.Value();
+        _stateAida = Ui.Value();
+        _stateGame = Ui.Value();
+        _stateWeather = Ui.Value();
+
+        var page = Scroll(Stack(
+            Card(
+                Ui.Header("Экран панели"),
+                Ui.Combo("Экран", names, current, Caption, device =>
+                {
+                    if (_rebuildingUi || device.Length == 0) return;
+                    var m = monitors.First(x => x.DeviceName == device);
+                    _settings.ScreenModel = m.Model;
+                    _settings.ScreenDevice = m.DeviceName;
+                    _host.ApplyScreen();
+                    RefreshState();
+                    Touch();
+                }, "Экран запоминается по модели из EDID, поэтому перестановка кабеля между разъёмами видеокарты его не меняет. Если экран отключён, панель скрывается и возвращается, когда он появится снова.")),
+            Card(
+                Ui.Header("Состояние"),
+                Ui.Readout("Панель", _statePanel),
+                Ui.Readout("AIDA64", _stateAida, "Значения из общей памяти AIDA64. Если значений нет, AIDA64 не запущена или в её настройках выключена выгрузка: Preferences → Hardware Monitoring → External Applications."),
+                Ui.Readout("Игра", _stateGame, "Игрой считается программа на переднем плане, окно которой закрывает весь экран и для которой RivaTuner Statistics Server считает кадры."),
+                Ui.Readout("Погода", _stateWeather))));
+        RefreshState();
+        return page;
     }
 
     void ChooseScreenFromTray(MonitorInfo m)
@@ -367,8 +558,25 @@ public sealed class MainWindow : Window
         _saved.Save();
         _host.ApplyScreen();
         Log.Write("экран", "выбран из меню значка: " + m.DisplayName);
-        if (_page == 0) ShowPage(0);
-        RefreshSide();
+        if (_page == 1) ShowPage(1);
+        RefreshState();
+    }
+
+    /// <summary>The Show/Hide caption and the readouts of the screen page, refreshed by the timer.</summary>
+    void RefreshState()
+    {
+        var screen = _host.Screen;
+        _toggle.Content = _settings.PanelShown ? "Скрыть" : "Показать";
+        _toggle.IsEnabled = screen != null;
+
+        if (_statePanel != null)
+        {
+            _statePanel!.Text = screen == null ? "экран не подключён" : _settings.PanelShown ? "показана на " + screen.DisplayName : "скрыта";
+            _stateAida!.Text = _host.AidaCount > 0 ? $"{_host.AidaCount} значений" : "нет данных";
+            _stateGame!.Text = _host.GameName ?? "нет";
+            _stateWeather!.Text = _host.WeatherStatus;
+        }
+        if (_weatherNow != null) _weatherNow.Text = _host.WeatherStatus;
     }
 
     // ---- раздел «Погода» --------------------------------------------------
@@ -503,9 +711,11 @@ public sealed class MainWindow : Window
 
         _host.ApplyScreen();
         _host.RefreshDisks();
+        _host.LayoutChanged();
         if (cityChanged) { _weatherDelay.Stop(); _host.RestartWeather(); }
 
         RebuildSections();
+        SyncPreview();
         Touch();
     }
 
@@ -517,14 +727,14 @@ public sealed class MainWindow : Window
         _saved.Save();
         _host.ApplyScreen();
         Log.Write("панель", shown ? "показана" : "скрыта");
-        RefreshSide();
+        RefreshState();
     }
 
     // ---- состояние --------------------------------------------------------
 
     void OnTick()
     {
-        RefreshSide();
+        RefreshState();
         var screen = _host.Screen;
         SayFromTick(screen == null ? "Экран панели не подключён"
                     : _settings.PanelShown ? "Панель на экране " + screen.DisplayName : "Панель скрыта");
@@ -544,15 +754,44 @@ public sealed class MainWindow : Window
 
     // ---- окно -------------------------------------------------------------
 
-    void FitMinWidth()
+    /// <summary>The left column: the wider of the section list and the title beside the logo.</summary>
+    double LeftColumnWidth()
     {
         _rail.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        double frame = ActualWidth > 0 && Content is FrameworkElement content && content.ActualWidth > 0
-            ? ActualWidth - content.ActualWidth
-            : 16;
-        if (frame < 0 || frame > 40) frame = 16;
-        MinWidth = _rail.DesiredSize.Width + PageWidth + SideMinWidth + frame;
-        if (Width < MinWidth) Width = MinWidth;
+        _titleName.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return Math.Max(_rail.DesiredSize.Width, _titleName.DesiredSize.Width);
+    }
+
+    /// <summary>
+    /// Shows or hides the canvas. Without it the window narrows to the rail and the page; the
+    /// narrow width is computed and assigned, not left to SizeToContent (Docs/Интерфейс.md,
+    /// «Ширина окна при скрытой наглядной части»). The wide width is remembered at the moment
+    /// of hiding, so the window comes back to it.
+    /// </summary>
+    void ApplyCanvasVisibility()
+    {
+        bool show = _settings.ShowCanvas;
+        var visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        _canvasHost.Visibility = visibility;
+        _canvasTools.Visibility = visibility;
+        _canvasColumn.Width = show ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+
+        double narrow = LeftColumnWidth() + PageWidth;
+        if (!show)
+        {
+            if (_wideWidth == null && ActualWidth > narrow + 50) _wideWidth = ActualWidth;
+            MinWidth = 0;
+            MaxWidth = double.PositiveInfinity;
+            Width = narrow;
+            MinWidth = MaxWidth = narrow;
+        }
+        else
+        {
+            MaxWidth = double.PositiveInfinity;
+            MinWidth = narrow + CanvasMinWidth;
+            Width = Math.Max(MinWidth, _wideWidth ?? _settings.WindowWidth);
+            _wideWidth = null;
+        }
     }
 
     void RestoreWindowGeometry()
@@ -583,11 +822,14 @@ public sealed class MainWindow : Window
     {
         var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
         if (bounds.IsEmpty) return;
+
+        // в узком виде запоминается широкая ширина: окно вернётся к ней вместе с холстом
+        double width = _settings.ShowCanvas ? bounds.Width : _wideWidth ?? _settings.WindowWidth;
         foreach (var s in new[] { _settings, _saved })
         {
             s.WindowLeft = bounds.Left;
             s.WindowTop = bounds.Top;
-            s.WindowWidth = bounds.Width;
+            s.WindowWidth = width;
             s.WindowHeight = bounds.Height;
         }
     }

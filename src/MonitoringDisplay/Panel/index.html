@@ -147,6 +147,13 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .empty{font-size:36px;color:var(--t3)}
 .wx[hidden]{display:none}
 .gauge.none .val,.gauge.none small{display:none}
+
+/* холст окна настроек: карточки выбираются щелчком */
+.preview .card{cursor:pointer;transition:box-shadow .15s}
+.preview .card:hover{box-shadow:inset 0 0 0 4px rgba(255,255,255,.18)}
+.preview .card.sel{box-shadow:inset 0 0 0 6px #3987e5}
+.card .badge{position:absolute;right:18px;bottom:14px;font-size:26px;color:var(--t3)}
+.card{position:relative}
 </style>
 </head>
 <body>
@@ -176,9 +183,9 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
   <main id="grid"></main>
 </div>
 
-<!-- все блоки; раскладка расставляет нужные в сетку -->
+<!-- шаблоны карточек: раскладка ставит в сетку их копии, поэтому внутри нет id -->
 <div id="pool">
-  <section class="card" id="cpu">
+  <section class="card" data-w="cpu">
     <div class="hd"><span class="lbl" style="--c:var(--cpu)">CPU</span><span class="sub" data-t="cpu.name"></span></div>
     <div class="hw">
       <div class="gauge" data-gauge="cpu.temp" data-min="30" data-max="95" data-warn="85" style="--c:var(--cpu)">
@@ -196,7 +203,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
     </div>
   </section>
 
-  <section class="card" id="gpu">
+  <section class="card" data-w="gpu">
     <div class="hd"><span class="lbl" style="--c:var(--gpu)">GPU</span><span class="sub" data-t="gpu.name"></span></div>
     <div class="hw">
       <div class="gauge" data-gauge="gpu.temp" data-min="30" data-max="95" data-warn="83" style="--c:var(--gpu)">
@@ -214,51 +221,73 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
     </div>
   </section>
 
-  <section class="card" id="mem">
+  <section class="card mini" data-w="cpuMini">
+    <div class="hd"><span class="lbl" style="--c:var(--cpu)">CPU</span></div>
+    <div class="top">
+      <div class="gauge" data-gauge="cpu.temp" data-min="30" data-max="95" data-warn="85" style="--c:var(--cpu)">
+        <div class="gv"><div class="n" data-v="cpu.temp"></div></div>
+      </div>
+      <div class="lines">CCD <b><span data-v="cpu.ccd"></span>°</b><br><b data-v="cpu.clock" data-d="2"></b> GHz<br><b data-v="cpu.power"></b> W</div>
+    </div>
+    <div class="plot" data-chart="cpu.temp" data-min="40" data-max="90" data-grid="40,90" data-unit="°" data-xl="" style="--c:var(--cpu)"></div>
+  </section>
+
+  <section class="card mini" data-w="gpuMini">
+    <div class="hd"><span class="lbl" style="--c:var(--gpu)">GPU</span></div>
+    <div class="top">
+      <div class="gauge" data-gauge="gpu.temp" data-min="30" data-max="95" data-warn="83" style="--c:var(--gpu)">
+        <div class="gv"><div class="n" data-v="gpu.temp"></div></div>
+      </div>
+      <div class="lines">hotspot <b><span data-v="gpu.hot"></span>°</b><br><b data-v="gpu.clock" data-d="2"></b> GHz<br><b data-v="gpu.power"></b> W</div>
+    </div>
+    <div class="plot" data-chart="gpu.temp" data-min="40" data-max="90" data-grid="40,90" data-unit="°" data-xl="" style="--c:var(--gpu)"></div>
+  </section>
+
+  <section class="card" data-w="mem">
     <div class="hd"><span class="lbl" style="--c:var(--mem)">Memory</span></div>
     <div class="mrow">
       <div class="t"><span>RAM</span><b><span data-v="ram.used" data-d="1"></span> <small>/ <span data-v="ram.total"></span> GB</small></b></div>
-      <div class="bar" style="--c:var(--mem)"><i id="ramBar"></i></div>
-      <div class="note" id="dimm"></div>
+      <div class="bar" style="--c:var(--mem)"><i class="ramBar"></i></div>
+      <div class="note dimm"></div>
     </div>
     <div class="mrow">
       <div class="t"><span>VRAM</span><b><span data-v="vram.used" data-d="1"></span> <small>/ <span data-v="vram.total"></span> GB</small></b></div>
-      <div class="bar" style="--c:var(--gpu)"><i id="vramBar"></i></div>
+      <div class="bar" style="--c:var(--gpu)"><i class="vramBar"></i></div>
       <div class="note"><span data-v="vram.temp"></span>° · <span data-v="vram.volt" data-d="3"></span> V</div>
     </div>
   </section>
 
-  <section class="card" id="disks">
+  <section class="card" data-w="disks">
     <div class="hd"><span class="lbl" style="--c:var(--ssd)">Storage</span><span class="r">free</span></div>
-    <div class="drives" id="drives"></div>
+    <div class="drives"></div>
   </section>
 
-  <section class="card" id="claude">
+  <section class="card" data-w="claude">
     <div class="hd"><span class="lbl" style="--c:var(--ai)">Claude</span></div>
     <div class="quotas">
       <div class="quota">
         <div class="gauge" data-gauge="claude.h5" data-min="0" data-max="100" data-warn="90" data-stroke="13" style="--c:var(--ai)">
           <div class="gv"><div class="n"><span data-v="claude.h5"></span><small>%</small></div></div>
         </div>
-        <div class="qt" id="h5reset"></div>
+        <div class="qt h5reset"></div>
       </div>
       <div class="quota">
         <div class="gauge" data-gauge="claude.wk" data-min="0" data-max="100" data-warn="90" data-stroke="13" style="--c:var(--ai)">
           <div class="gv"><div class="n"><span data-v="claude.wk"></span><small>%</small></div></div>
         </div>
-        <div class="qt" id="wkreset"></div>
+        <div class="qt wkreset"></div>
       </div>
     </div>
-    <div class="sess" id="sessions"></div>
+    <div class="sess sessions"></div>
   </section>
 
-  <section class="card" id="player">
+  <section class="card" data-w="player">
     <div class="pl">
       <div class="cover"></div>
       <div style="min-width:0">
-        <div class="src"></div>
-        <div class="ttl"></div>
-        <div class="art"></div>
+        <div class="src">Player</div>
+        <div class="ttl">—</div>
+        <div class="art">no data</div>
       </div>
     </div>
     <div class="prog">
@@ -267,8 +296,8 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
     </div>
   </section>
 
-  <section class="card" id="fps">
-    <div class="hd"><span class="lbl" style="--c:var(--t1)">Game</span><span class="sub" id="gameName"></span><span class="r" id="gameTime"></span></div>
+  <section class="card" data-w="fps">
+    <div class="hd"><span class="lbl" style="--c:var(--t1)">Game</span><span class="sub gameName"></span><span class="r gameTime"></span></div>
     <div class="game">
       <div class="fpsBig"><b data-v="game.fps"></b><span>FPS</span></div>
       <div class="right">
@@ -283,57 +312,39 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
       </div>
     </div>
   </section>
-
-  <section class="card mini" id="cpuMini">
-    <div class="hd"><span class="lbl" style="--c:var(--cpu)">CPU</span></div>
-    <div class="top">
-      <div class="gauge" data-gauge="cpu.temp" data-min="30" data-max="95" data-warn="85" style="--c:var(--cpu)">
-        <div class="gv"><div class="n" data-v="cpu.temp"></div></div>
-      </div>
-      <div class="lines">CCD <b><span data-v="cpu.ccd"></span>°</b><br><b data-v="cpu.clock" data-d="2"></b> GHz<br><b data-v="cpu.power"></b> W</div>
-    </div>
-    <div class="plot" data-chart="cpu.temp" data-min="40" data-max="90" data-grid="40,90" data-unit="°" data-xl="" style="--c:var(--cpu)"></div>
-  </section>
-
-  <section class="card mini" id="gpuMini">
-    <div class="hd"><span class="lbl" style="--c:var(--gpu)">GPU</span></div>
-    <div class="top">
-      <div class="gauge" data-gauge="gpu.temp" data-min="30" data-max="95" data-warn="83" style="--c:var(--gpu)">
-        <div class="gv"><div class="n" data-v="gpu.temp"></div></div>
-      </div>
-      <div class="lines">hotspot <b><span data-v="gpu.hot"></span>°</b><br><b data-v="gpu.clock" data-d="2"></b> GHz<br><b data-v="gpu.power"></b> W</div>
-    </div>
-    <div class="plot" data-chart="gpu.temp" data-min="40" data-max="90" data-grid="40,90" data-unit="°" data-xl="" style="--c:var(--gpu)"></div>
-  </section>
 </div>
 
 <script>
-// Страница получает от программы раз в секунду одно сообщение со всеми значениями.
+// Страница получает от программы раз в секунду одно сообщение со всеми значениями и раскладкой.
 // История графиков хранится в программе и приходит целиком, когда страница сообщает о готовности.
+// С ?preview страница работает холстом окна настроек: экран и выделенное место задаёт окно,
+// щелчок по карточке уходит обратно.
 
-// ---------- раскладки по состоянию: [блок, ширина в шестых] ----------
-// верхний ряд — CPU и GPU, в игре — FPS; нижний ряд из трёх слотов по 1/6 экрана заполняется по приоритету
-const LAYOUTS = {
-  idle:  [['cpu',3],['gpu',3],['mem',2],['disks',2],['claude',2]],
-  media: [['cpu',3],['gpu',3],['player',2],['mem',2],['claude',2]],
-  game:  [['fps',6],['cpuMini',2],['gpuMini',2],['mem',2]],
-};
+const PREVIEW = location.search.includes('preview');
+if (PREVIEW) document.body.classList.add('preview');
+
+// геометрия экранов: размер мест в колонках из шести, как в Layout.cs
+const GEOMETRY = {main: [3, 3, 2, 2, 2], game: [6, 2, 2, 2]};
 const N = 600;    // графики железа: 10 минут по секунде
 const NFT = 150;  // время кадра: 30 секунд, худший кадр за каждые 0,2 с
 
 let S = {};
 let H = {};
-let FT = [];
-let scene = '';
+let L = {main: [{m: 'cpu'}, {m: 'gpu'}, {m: 'mem'}, {m: 'disks'}, {m: 'claude'}], game: [{m: 'fps'}, {m: 'cpu'}, {m: 'gpu'}, {m: 'mem'}]};
+let P = {screen: 'main', sel: -1, force: false};
+let shown = '';
 
 const grid = document.getElementById('grid');
 const nf = d => new Intl.NumberFormat('en-US', {minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false});
-const val = k => k.split('.').length === 2 && S[k] === undefined && S[k.split('.')[0]] && typeof S[k.split('.')[0]] === 'object'
-  ? S[k.split('.')[0]][k.split('.')[1]] : S[k];
+const val = k => {
+  if (S[k] !== undefined) return S[k];
+  const [a, b] = k.split('.');
+  return S[a] && typeof S[a] === 'object' ? S[a][b] : undefined;
+};
 const fmt = (v, d) => v == null || Number.isNaN(v) ? '—' : nf(d || 0).format(v);
 const C = 2 * Math.PI * 84, ARC = C * .75;
 
-document.querySelectorAll('[data-gauge]').forEach(g => {
+document.querySelectorAll('#pool [data-gauge]').forEach(g => {
   const w = g.dataset.stroke || 14, c = `cx="100" cy="100" r="84" stroke-width="${w}" stroke-linecap="round" transform="rotate(135 100 100)"`;
   g.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 200 200"><circle class="tr" ${c} stroke-dasharray="${ARC} ${C}"/><circle class="val" ${c} stroke-dasharray="0 ${C}"/></svg>`);
 });
@@ -343,17 +354,17 @@ function drawChart(el, data){
   if (W < 20 || Ht < 20) return;
   const n = el.dataset.chart === 'ft' ? NFT : N, xl = el.dataset.xl ?? '−10 min';
   const min = +el.dataset.min, max = +el.dataset.max, lines = el.dataset.grid.split(',').map(Number), unit = el.dataset.unit || '';
-  const L = 96, R = 12, T = 16, B = xl ? 38 : 12, pw = W - L - R, ph = Ht - T - B;
-  const x = i => L + i * pw / (n - 1);
+  const Lm = 96, R = 12, T = 16, B = xl ? 38 : 12, pw = W - Lm - R, ph = Ht - T - B;
+  const x = i => Lm + i * pw / (n - 1);
   const y = v => T + ph * (1 - (Math.min(max, Math.max(min, v)) - min) / (max - min));
   const color = getComputedStyle(el).getPropertyValue('--c').trim();
   const id = 'g' + Math.random().toString(36).slice(2, 8);
   let s = `<svg width="${W}" height="${Ht}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">` +
           `<stop offset="0" stop-color="${color}" stop-opacity=".34"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>`;
-  lines.forEach((g, i) => s += `<line class="gl" x1="${L}" x2="${W - R}" y1="${y(g)}" y2="${y(g)}"/>` +
-    `<text x="${L - 14}" y="${y(g) + 11}" text-anchor="end">${g}${i === lines.length - 1 && unit ? (unit === '°' ? '°' : ' ' + unit) : ''}</text>`);
+  lines.forEach((g, i) => s += `<line class="gl" x1="${Lm}" x2="${W - R}" y1="${y(g)}" y2="${y(g)}"/>` +
+    `<text x="${Lm - 14}" y="${y(g) + 11}" text-anchor="end">${g}${i === lines.length - 1 && unit ? (unit === '°' ? '°' : ' ' + unit) : ''}</text>`);
 
-  // пропуски (нет данных) рвут линию, а не тянут её к нулю
+  // пропуски (нет данных, пауза игры) рвут линию, а не тянут её к нулю
   const off = n - data.length;
   let seg = [];
   const flush = () => {
@@ -367,7 +378,7 @@ function drawChart(el, data){
   data.forEach((v, i) => { if (v == null) flush(); else seg.push([i + off, v]); });
   flush();
 
-  if (xl) s += `<text x="${L}" y="${Ht - 2}">${xl}</text><text x="${W - R}" y="${Ht - 2}" text-anchor="end">now</text>`;
+  if (xl) s += `<text x="${Lm}" y="${Ht - 2}">${xl}</text><text x="${W - R}" y="${Ht - 2}" text-anchor="end">now</text>`;
   el.innerHTML = s + '</svg>';
 }
 
@@ -408,10 +419,13 @@ function renderHeader(){
   });
 }
 
+const all = sel => grid.querySelectorAll(sel);
+const setText = (sel, text) => all(sel).forEach(e => e.textContent = text);
+
 function renderCards(){
-  grid.querySelectorAll('[data-v]').forEach(e => e.textContent = fmt(val(e.dataset.v), +e.dataset.d || 0));
-  grid.querySelectorAll('[data-t]').forEach(e => e.textContent = val(e.dataset.t) || '');
-  grid.querySelectorAll('[data-gauge]').forEach(g => {
+  all('[data-v]').forEach(e => e.textContent = fmt(val(e.dataset.v), +e.dataset.d || 0));
+  all('[data-t]').forEach(e => e.textContent = val(e.dataset.t) || '');
+  all('[data-gauge]').forEach(g => {
     const v = val(g.dataset.gauge), f = v == null ? 0 : (v - +g.dataset.min) / (+g.dataset.max - +g.dataset.min);
     g.querySelector('.val').setAttribute('stroke-dasharray', `${ARC * Math.min(1, Math.max(0, f))} ${C}`);
     g.classList.toggle('hot', v != null && v >= +g.dataset.warn);
@@ -419,36 +433,59 @@ function renderCards(){
   });
 
   const pct = (u, t) => u != null && t ? Math.min(100, u / t * 100) + '%' : '0%';
-  document.getElementById('ramBar').style.width = pct(S['ram.used'], S['ram.total']);
-  document.getElementById('vramBar').style.width = pct(S['vram.used'], S['vram.total']);
-  document.getElementById('dimm').textContent = (S.dimm || []).length ? 'DIMM ' + S.dimm.map(t => fmt(t) + '°').join(' · ') : '';
+  all('.ramBar').forEach(e => e.style.width = pct(S['ram.used'], S['ram.total']));
+  all('.vramBar').forEach(e => e.style.width = pct(S['vram.used'], S['vram.total']));
+  setText('.dimm', (S.dimm || []).length ? 'DIMM ' + S.dimm.map(t => fmt(t) + '°').join(' · ') : '');
 
-  document.getElementById('drives').innerHTML = (S.disks || []).map(d =>
+  const drives = (S.disks || []).map(d =>
     `<div class="drive"><div class="t"><b>${d.l}:</b><span>${fmt(d.free)} GB</span><em>${fmt(d.temp)}°</em></div>` +
     `<div class="bar" style="--c:var(--ssd)"><i style="width:${d.total ? (1 - d.free / d.total) * 100 : 0}%"></i></div></div>`).join('');
+  all('.drives').forEach(e => e.innerHTML = drives);
 
   const c = S.claude;
-  document.getElementById('h5reset').textContent = c ? 'resets ' + (c.h5reset || '—') : 'no data';
-  document.getElementById('wkreset').textContent = c ? 'resets ' + (c.wkreset || '—') : '';
-  document.getElementById('sessions').innerHTML = c && c.sessions && c.sessions.length
+  setText('.h5reset', c ? 'resets ' + (c.h5reset || '—') : 'no data');
+  setText('.wkreset', c ? 'resets ' + (c.wkreset || '—') : '');
+  const sessions = c && c.sessions && c.sessions.length
     ? c.sessions.slice(0, 2).map(x => `<div class="ses ${x.state}"><i></i><span>${x.name}</span><span class="s">${x.state === 'ask' ? 'waiting' : x.state === 'run' ? 'working' : 'done'}</span></div>`).join('')
     : '';
+  all('.sessions').forEach(e => e.innerHTML = sessions);
 
   const g = S.game;
-  document.getElementById('gameName').textContent = g ? g.name : '';
-  document.getElementById('gameTime').textContent = g ? g.min + ' min' : '';
+  setText('.gameName', g ? g.name : (PREVIEW ? 'no game' : ''));
+  setText('.gameTime', g ? g.min + ' min' : '');
 
-  grid.querySelectorAll('[data-chart]').forEach(el => drawChart(el, el.dataset.chart === 'ft' ? FT : (H[el.dataset.chart] || [])));
+  all('[data-chart]').forEach(el => drawChart(el, el.dataset.chart === 'ft' ? (S.ft || []) : (H[el.dataset.chart] || [])));
 }
 
-function layout(name){
-  if (name === scene) return;
-  scene = name;
-  const pool = document.getElementById('pool');
-  [...grid.children].forEach(c => pool.appendChild(c));
-  LAYOUTS[name].forEach(([id, span]) => {
-    const el = document.getElementById(id);
-    el.style.gridColumn = `span ${span}`;
+/// Какой экран и какие карточки сейчас на панели. Виджет по условию встаёт на место основного,
+/// остальные карточки не двигаются. CPU и GPU в малом месте — компактные карточки.
+function plan(){
+  const screen = PREVIEW ? P.screen : (S.scene === 'game' ? 'game' : 'main');
+  const active = S.active || {};
+  const slots = (L[screen] || []).map((slot, i) => {
+    const span = GEOMETRY[screen][i] || 2;
+    const useTrigger = slot.t && (active[slot.t] || (PREVIEW && P.force));
+    let id = useTrigger ? slot.t : slot.m;
+    if ((id === 'cpu' || id === 'gpu') && span === 2) id += 'Mini';
+    return {id, span, trigger: useTrigger};
+  });
+  return {screen, slots, sel: PREVIEW ? P.sel : -1};
+}
+
+function layout(){
+  const p = plan(), key = JSON.stringify(p);
+  if (key === shown) return;
+  shown = key;
+  grid.innerHTML = '';
+  p.slots.forEach((slot, i) => {
+    const tpl = document.querySelector(`#pool [data-w="${slot.id}"]`);
+    const el = tpl ? tpl.cloneNode(true) : document.createElement('section');
+    if (!tpl) el.className = 'card';
+    el.style.gridColumn = `span ${slot.span}`;
+    el.dataset.slot = i;
+    if (i === p.sel) el.classList.add('sel');
+    if (PREVIEW && slot.trigger) el.insertAdjacentHTML('beforeend', '<span class="badge">by condition</span>');
+    if (PREVIEW) el.addEventListener('click', () => window.chrome.webview.postMessage(JSON.stringify({slot: i})));
     grid.appendChild(el);
   });
 }
@@ -462,10 +499,10 @@ function tickClock(){
 function onMessage(m){
   if (m.hist){ H = m.hist; return; }
   if (m.s) S = m.s;
+  if (m.L) L = m.L;
+  if (m.P) P = m.P;
   if (m.add) for (const k in m.add){ (H[k] = H[k] || []).push(m.add[k]); if (H[k].length > N) H[k].splice(0, H[k].length - N); }
-  if (m.ft) FT = m.ft;
-  if (!S.game) FT = [];
-  layout(S.scene || 'idle');
+  layout();
   renderHeader();
   renderCards();
 }
@@ -479,7 +516,7 @@ addEventListener('resize', () => { fit(); renderCards(); });
 fit();
 tickClock();
 setInterval(tickClock, 1000);
-layout('idle');
+layout();
 if (window.chrome && window.chrome.webview){
   window.chrome.webview.addEventListener('message', e => onMessage(e.data));
   window.chrome.webview.postMessage('ready');

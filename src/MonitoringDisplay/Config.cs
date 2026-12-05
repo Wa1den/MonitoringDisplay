@@ -39,8 +39,14 @@ public sealed class Config
     /// <summary>Letters to show, in order; empty shows the fixed drives, at most four.</summary>
     public List<string> Disks { get; set; } = new();
 
+    /// <summary>Widgets in the places of each screen (<see cref="Layouts"/>).</summary>
+    public Dictionary<string, List<SlotConfig>> PanelLayout { get; set; } = Layouts.Defaults();
+
     /// <summary>Whether the panel is on its screen; switched by the Show/Hide button, outside Apply.</summary>
     public bool PanelShown { get; set; } = true;
+
+    /// <summary>Whether the window shows the canvas; a way of looking, not an edit.</summary>
+    public bool ShowCanvas { get; set; } = true;
 
     public bool StartMinimized { get; set; }
     public bool MinimizeToTray { get; set; } = true;
@@ -55,8 +61,8 @@ public sealed class Config
     // геометрия окна настроек: сохраняется сама, помимо «Применить»
     public double? WindowLeft { get; set; }
     public double? WindowTop { get; set; }
-    public double WindowWidth { get; set; } = 1100;
-    public double WindowHeight { get; set; } = 620;
+    public double WindowWidth { get; set; } = 1400;
+    public double WindowHeight { get; set; } = 720;
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
@@ -83,6 +89,7 @@ public sealed class Config
         copy.WindowLeft = copy.WindowTop = null;
         copy.WindowWidth = copy.WindowHeight = 0;
         copy.PanelShown = false;
+        copy.ShowCanvas = false;
         return JsonSerializer.Serialize(copy) + c.Autostart;
     }
 
@@ -91,7 +98,11 @@ public sealed class Config
         try
         {
             if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath)) ?? new Config();
+            {
+                var config = JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath)) ?? new Config();
+                config.PanelLayout = Layouts.Normalize(config.PanelLayout);
+                return config;
+            }
         }
         catch (Exception ex)
         {
