@@ -93,7 +93,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 
 /* плеер */
 .card[data-w="player"]{justify-content:space-between}
-.pl{display:flex;gap:26px;align-items:center;min-height:0}
+.pl{display:flex;gap:26px;align-items:flex-start;min-height:0}
 .cover{flex:none;border-radius:22px;position:relative;overflow:hidden;width:224px;height:224px;
   background:linear-gradient(160deg,#18284a 0%,#2c3f7a 45%,#7a4f9a 100%);box-shadow:0 12px 34px rgba(0,0,0,.5)}
 .cover svg{position:absolute;inset:0;width:100%;height:100%}
@@ -138,6 +138,8 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .mini .gv .n{font-size:104px}
 .mini .lines{font-size:42px;color:var(--t2);line-height:1.25;white-space:nowrap}
 .mini .lines b{font-weight:400;color:var(--t1)}
+/* график компактной карточки — во всю ширину по нижнему краю, без подписей */
+.mini .plot{position:absolute;left:0;right:0;bottom:0;height:150px;margin:0}
 
 /* точки и подсказка макета */
 #pool{display:none}
@@ -215,7 +217,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
           <div class="v"><span data-v="cpu.power" data-d="1"></span><small>W</small></div>
           <div class="v"><span data-v="cpu.fan"></span><small>RPM</small></div>
         </div>
-        <div class="plot" data-chart="cpu.load" data-min="0" data-max="100" data-grid="0,100" data-noy style="--c:var(--cpu)"></div>
+        <div class="plot" data-chart="cpu.load" data-min="0" data-max="100" data-grid="0,100" data-noy data-smooth="5" data-xl="" style="--c:var(--cpu)"></div>
       </div>
     </div>
   </section>
@@ -233,7 +235,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
           <div class="v"><span data-v="gpu.power" data-d="1"></span><small>W</small></div>
           <div class="v"><span data-v="gpu.fan"></span><small>RPM</small></div>
         </div>
-        <div class="plot" data-chart="gpu.load" data-min="0" data-max="100" data-grid="0,100" data-noy style="--c:var(--gpu)"></div>
+        <div class="plot" data-chart="gpu.load" data-min="0" data-max="100" data-grid="0,100" data-noy data-smooth="5" data-xl="" style="--c:var(--gpu)"></div>
       </div>
     </div>
   </section>
@@ -246,7 +248,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
       </div>
       <div class="lines">CCD <b><span data-v="cpu.ccd"></span>°</b><br><b data-v="cpu.clock" data-d="2"></b> GHz<br><b data-v="cpu.power"></b> W</div>
     </div>
-    <div class="plot" data-chart="cpu.temp" data-min="40" data-max="90" data-grid="40,90" data-unit="°" data-xl="" style="--c:var(--cpu)"></div>
+    <div class="plot" data-chart="cpu.temp" data-min="30" data-max="100" data-grid="30,65,100" data-noy data-smooth="5" data-xl="" data-bleed style="--c:var(--cpu)"></div>
   </section>
 
   <section class="card mini" data-w="gpuMini">
@@ -257,7 +259,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
       </div>
       <div class="lines">hotspot <b><span data-v="gpu.hot"></span>°</b><br><b data-v="gpu.clock" data-d="2"></b> GHz<br><b data-v="gpu.power"></b> W</div>
     </div>
-    <div class="plot" data-chart="gpu.temp" data-min="40" data-max="90" data-grid="40,90" data-unit="°" data-xl="" style="--c:var(--gpu)"></div>
+    <div class="plot" data-chart="gpu.temp" data-min="30" data-max="100" data-grid="30,65,100" data-noy data-smooth="5" data-xl="" data-bleed style="--c:var(--gpu)"></div>
   </section>
 
   <section class="card" data-w="mem">
@@ -275,7 +277,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
   </section>
 
   <section class="card" data-w="disks">
-    <div class="hd"><span class="lbl" style="--c:var(--ssd)">Storage</span><span class="r">free</span></div>
+    <div class="hd"><span class="lbl" style="--c:var(--ssd)">Storage</span></div>
     <div class="drives"></div>
   </section>
 
@@ -319,7 +321,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
       <div class="nv"><i style="color:var(--net)">↓</i><b class="netDown">—</b><small class="netDownU"></small></div>
       <div class="nv"><i style="color:var(--t2)">↑</i><b class="netUp">—</b><small class="netUpU"></small></div>
     </div>
-    <div class="plot" data-chart="net.down,net.up" data-colors="--net,--t2" data-min="0" data-max="auto" data-floor="1000" data-grid="auto" data-noy style="--c:var(--net)"></div>
+    <div class="plot" data-chart="net.down,net.up" data-colors="--net,--t2" data-min="0" data-max="auto" data-floor="1000" data-grid="auto" data-noy data-smooth="5" data-xl="" style="--c:var(--net)"></div>
   </section>
 
   <section class="card" data-w="fps">
@@ -376,18 +378,50 @@ document.querySelectorAll('#pool [data-gauge]').forEach(g => {
   g.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 200 200"><circle class="tr" ${c} stroke-dasharray="${ARC} ${C}"/><circle class="val" ${c} stroke-dasharray="0 ${C}"/></svg>`);
 });
 
+/// Средние по группам из b точек, считая от конца: последняя группа всегда полная и стоит у
+/// правого края. Пропуск остаётся пропуском, только если в группе нет ни одного значения.
+function bucketize(data, b){
+  if (b <= 1) return data;
+  const out = [];
+  for (let end = data.length; end > 0; end -= b){
+    const part = data.slice(Math.max(0, end - b), end).filter(v => v != null);
+    out.unshift(part.length ? part.reduce((a, c) => a + c, 0) / part.length : null);
+  }
+  return out;
+}
+
+/// Плавная линия через точки (сплайн Катмулла — Рома в кривых Безье). Опорные точки зажаты
+/// в высоту графика, чтобы кривая не выныривала за верх и низ на резком скачке.
+function smoothPath(pts, top, bottom){
+  const clampY = v => Math.min(bottom, Math.max(top, v));
+  let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++){
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, clampY(p1[1] + (p2[1] - p0[1]) / 6)];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, clampY(p2[1] - (p3[1] - p1[1]) / 6)];
+    d += `C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+
+const POINTS = {ft: NFT, fpsh: 300};
+
 /// График по одному или нескольким рядам. data-chart — ключи через запятую, data-colors —
 /// цвета рядов (по умолчанию --c), data-max="auto" — масштаб по данным не ниже data-floor,
-/// data-noy — без подписей вертикальной оси: линия идёт на всю ширину карточки.
-function drawChart(el, series){
+/// data-noy — без подписей вертикальной оси: линия идёт на всю ширину карточки,
+/// data-smooth — сколько точек усредняется в одну, и линия тогда плавная.
+function drawChart(el, raw){
   const W = el.clientWidth, Ht = el.clientHeight;
   if (W < 20 || Ht < 20) return;
-  const n = el.dataset.chart === 'ft' ? NFT : N, xl = el.dataset.xl ?? '−10 min', noy = 'noy' in el.dataset;
+  const b = +el.dataset.smooth || 1, smooth = b > 1;
+  const series = raw.map(d => bucketize(d, b));
+  const n = Math.ceil((POINTS[el.dataset.chart.split(',')[0]] || N) / b), xl = el.dataset.xl ?? '−10 min', noy = 'noy' in el.dataset;
   const all = series.flat().filter(v => v != null);
   const min = +el.dataset.min;
   const max = el.dataset.max === 'auto' ? Math.max(+el.dataset.floor || 1, ...all) * 1.1 : +el.dataset.max;
   const lines = el.dataset.grid === 'auto' ? [min, max] : el.dataset.grid.split(',').map(Number), unit = el.dataset.unit || '';
-  const Lm = noy ? 0 : 96, R = noy ? 0 : 12, T = 16, B = xl ? 38 : 12, pw = W - Lm - R, ph = Ht - T - B;
+  const bleed = 'bleed' in el.dataset;   // по нижнему краю карточки: заливка доходит до края
+  const Lm = noy ? 0 : 96, R = noy ? 0 : 12, T = 16, B = xl ? 38 : bleed ? 0 : 12, pw = W - Lm - R, ph = Ht - T - B;
   const x = i => Lm + i * pw / (n - 1);
   const y = v => T + ph * (1 - (Math.min(max, Math.max(min, v)) - min) / (max - min));
   const style = getComputedStyle(el);
@@ -403,7 +437,7 @@ function drawChart(el, series){
   s += '</defs>';
   lines.forEach((g, i) => {
     s += `<line class="gl" x1="${Lm}" x2="${W - R}" y1="${y(g)}" y2="${y(g)}"/>`;
-    if (!noy) s += `<text x="${Lm - 14}" y="${y(g) + 11}" text-anchor="end">${g}${i === lines.length - 1 && unit ? (unit === '°' ? '°' : ' ' + unit) : ''}</text>`;
+    if (!noy) s += `<text x="${Lm - 14}" y="${y(g) + 11}" text-anchor="end">${Math.round(g)}${i === lines.length - 1 && unit ? (unit === '°' ? '°' : ' ' + unit) : ''}</text>`;
   });
 
   // пропуски (нет данных, пауза игры) рвут линию, а не тянут её к нулю
@@ -412,9 +446,10 @@ function drawChart(el, series){
     let seg = [];
     const flush = () => {
       if (seg.length > 1){
-        const pts = seg.map(([i, v]) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
-        s += `<path d="M${pts.join('L')}L${x(seg[seg.length - 1][0])},${y(min)}L${x(seg[0][0])},${y(min)}Z" fill="url(#${ids[k] || ids[0]})"/>`;
-        s += `<path d="M${pts.join('L')}" fill="none" stroke="${color}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+        const pts = seg.map(([i, v]) => [x(i), y(v)]);
+        const line = smooth ? smoothPath(pts, T, T + ph) : 'M' + pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('L');
+        s += `<path d="${line}L${x(seg[seg.length - 1][0])},${y(min)}L${x(seg[0][0])},${y(min)}Z" fill="url(#${ids[k] || ids[0]})"/>`;
+        s += `<path d="${line}" fill="none" stroke="${color}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>`;
       }
       seg = [];
     };
@@ -507,7 +542,7 @@ function renderCards(){
   setText('.gameName', g ? g.name : (PREVIEW ? 'no game' : ''));
   setText('.gameTime', g ? g.min + ' min' : '');
 
-  all('[data-chart]').forEach(el => drawChart(el, el.dataset.chart.split(',').map(k => k === 'ft' ? (S.ft || []) : (H[k] || []))));
+  all('[data-chart]').forEach(el => drawChart(el, el.dataset.chart.split(',').map(k => k === 'ft' || k === 'fpsh' ? (S[k] || []) : (H[k] || []))));
 }
 
 const clock = s => s > 0 ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '';
@@ -550,20 +585,49 @@ function applyColors(){
     if (W[id] && W[id].color) document.documentElement.style.setProperty(COLOR_VARS[id], W[id].color);
 }
 
-/// Что показывает график CPU и GPU, порог «горячо» у кольца и верх шкалы времени кадра.
+/// Настройки виджета на его карточке: что показывает график, порог «горячо» у кольца, вторая
+/// температура и модель у CPU и GPU, график игры и верх его шкалы.
 function applyOptions(el, id){
   const base = id.replace('Mini', ''), o = W[base];
   if (!o) return;
   el.querySelectorAll(`[data-gauge="${base}.temp"]`).forEach(g => g.dataset.warn = o.warn);
+
+  if (base === 'cpu' || base === 'gpu'){
+    if (!o.secondary){
+      el.querySelectorAll('.gv .sv').forEach(e => e.remove());
+      // в компактной карточке вторая температура — первая строка справа от кольца
+      const lines = el.querySelector('.lines');
+      if (lines) lines.innerHTML = lines.innerHTML.replace(/^[^<]*<b>.*?<\/b><br>/, '');
+    }
+    if (!o.model) el.querySelectorAll('[data-t]').forEach(e => e.remove());
+  }
+
   if ((id === 'cpu' || id === 'gpu') && o.chart === 'temp'){
     const plot = el.querySelector('.plot');
     plot.dataset.chart = id + '.temp';
     plot.dataset.min = 30; plot.dataset.max = 100; plot.dataset.grid = '30,100';
   }
-  if (id === 'fps' && o.max > 0){
+
+  if (id === 'fps'){
     const plot = el.querySelector('[data-chart="ft"]');
-    plot.dataset.max = o.max;
-    plot.dataset.grid = `0,${Math.round(o.max / 2)},${o.max}`;
+    if (o.chart === 'fps'){
+      // FPS: точка в секунду за 5 минут, по 3 в одну, линия плавная
+      plot.dataset.chart = 'fpsh';
+      plot.dataset.unit = '';
+      plot.dataset.xl = '−5 min';
+      plot.dataset.smooth = 3;
+      plot.dataset.floor = 30;
+    } else {
+      plot.dataset.floor = 10;
+    }
+    if (o.max > 0){
+      plot.dataset.max = o.max;
+      plot.dataset.grid = `0,${Math.round(o.max / 2)},${o.max}`;
+    } else {
+      // динамическая шкала: верх по наибольшему значению на графике
+      plot.dataset.max = 'auto';
+      plot.dataset.grid = 'auto';
+    }
   }
 }
 

@@ -24,6 +24,7 @@ public sealed class Host : IDisposable
 {
     const int HistoryLength = 600;    // 10 минут по секунде
     const int FrameHistoryLength = 150;   // 30 секунд по 0,2 с
+    const int FpsHistoryLength = 300;     // 5 минут по секунде
 
     static readonly string[] Charted = { "cpu.load", "gpu.load", "cpu.temp", "gpu.temp", "net.down", "net.up" };
 
@@ -46,6 +47,7 @@ public sealed class Host : IDisposable
     readonly Dictionary<string, Queue<double?>> _history = Charted.ToDictionary(k => k, _ => new Queue<double?>());
     // время кадра по приложению: после Alt+Tab график продолжается, на месте паузы — разрыв (null)
     readonly Dictionary<string, Queue<double?>> _frames = new();
+    readonly Dictionary<string, Queue<double?>> _fpsHistory = new();
     string? _lastGame;
     List<Disk> _diskList = new();
     DateTime _nextDisks;
@@ -337,7 +339,7 @@ public sealed class Host : IDisposable
         s["active"] = new Dictionary<string, bool> { ["player"] = _media.Active, ["claude"] = false, ["net"] = NetBusy(down, up) };
 
         var game = _options.FakeGame ? FakeGame() : _rtss.Take();
-        double?[] frames = Array.Empty<double?>();
+        double?[] frames = Array.Empty<double?>(), fpsHistory = Array.Empty<double?>();
         if (game is { } g)
         {
             if (!_frames.TryGetValue(g.Name, out var q)) _frames[g.Name] = q = new Queue<double?>();
@@ -345,6 +347,12 @@ public sealed class Host : IDisposable
             foreach (var f in g.FrameTimes) q.Enqueue(f);
             while (q.Count > FrameHistoryLength) q.Dequeue();
             frames = q.ToArray();
+
+            if (!_fpsHistory.TryGetValue(g.Name, out var fq)) _fpsHistory[g.Name] = fq = new Queue<double?>();
+            if (_lastGame != g.Name && fq.Count > 0) fq.Enqueue(null);
+            fq.Enqueue(g.Fps);
+            while (fq.Count > FpsHistoryLength) fq.Dequeue();
+            fpsHistory = fq.ToArray();
 
             s["game"] = new
             {
@@ -375,6 +383,7 @@ public sealed class Host : IDisposable
         }
         // время кадра уходит целиком: оно своё у каждого приложения
         s["ft"] = frames;
+        s["fpsh"] = fpsHistory;
         _last = s;
         var extra = new Dictionary<string, object?> { ["add"] = add };
         foreach (var v in _views) Send(v, s, extra);
