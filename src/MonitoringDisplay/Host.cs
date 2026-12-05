@@ -34,6 +34,8 @@ public sealed class Host : IDisposable
     readonly RtssSource _rtss = new();
     readonly MediaSource _media;
     readonly PingSource _ping;
+    readonly BatterySource _headset = new("HeadsetSwitch");
+    readonly BatterySource _mouse = new("MouseKeep");
     DateTime _netBusySince = DateTime.MinValue, _netBusyUntil = DateTime.MinValue;
 
     /// <summary>The track for the window's status readout.</summary>
@@ -324,9 +326,16 @@ public sealed class Host : IDisposable
 
         s["weather"] = _weather == null ? null : new { temp = _weather.Temp, feels = _weather.Feels, text = _weather.Text, icon = _weather.Icon, day = _weather.IsDay };
 
-        // источники, у которых пока нет обратной стороны: панель показывает заготовки
+        // у Claude пока нет обратной стороны: панель показывает заготовку
         s["claude"] = null;
-        s["bats"] = null;
+        // заряд от HeadsetSwitch и MouseKeep; устройство без данных — прочерк в шапке
+        var headset = _headset.Read();
+        var mouse = _mouse.Read();
+        s["bats"] = new Dictionary<string, object?>
+        {
+            ["headset"] = headset == null ? null : new { pct = headset.Percent, charging = headset.Charging },
+            ["mouse"] = mouse == null ? null : new { pct = mouse.Percent, charging = mouse.Charging },
+        };
 
         var track = _media.Current;
         s["media"] = track == null ? null : new
@@ -456,6 +465,8 @@ public sealed class Host : IDisposable
         _rtss.Dispose();
         _media.Dispose();
         _ping.Dispose();
+        _headset.Dispose();
+        _mouse.Dispose();
         _window.Close();
     }
 }
