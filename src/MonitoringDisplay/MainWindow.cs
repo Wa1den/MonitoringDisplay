@@ -427,43 +427,70 @@ public sealed partial class MainWindow : Window
         var slots = _settings.PanelLayout[_screen];
         Border? selectedCard = null;
 
+        // Места свёрнуты до строки с названием и тем, что в них стоит; развёрнуто одно,
+        // выбранное здесь или на холсте. Длинный список раскрытых мест читался кашей, а
+        // прокрутка над ним то и дело попадала в выпадающий список (просьба пользователя 05.12.2026).
         for (int i = 0; i < geometry.Count; i++)
         {
             int index = i;
             var kind = geometry[i];
             var slot = slots[i];
+            bool open = i == _selected;
 
-            var mains = Layouts.Widgets.Where(w => w.Fits.Contains(kind)).Select(w => w.Id).ToList();
-            var triggers = new List<string> { "" };
-            triggers.AddRange(Layouts.Widgets.Where(w => w.Condition != null && w.Fits.Contains(kind)).Select(w => w.Id));
+            string Name(string id) => Layouts.Find(id)!.Title + (kind == SlotKind.Small && id is "cpu" or "gpu" ? ", компактный" : "");
+            string summary = Name(slot.Main) + (slot.Trigger.Length > 0 ? " · по условию " + Layouts.Find(slot.Trigger)!.Title : "");
 
-            var children = new List<UIElement>
+            var head = new DockPanel { Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand };
+            var chevron = new TextBlock { Text = open ? "" : "", FontFamily = Ui.IconFont, FontSize = 12, Foreground = Ui.FgDim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            DockPanel.SetDock(chevron, Dock.Right);
+            head.Children.Add(chevron);
+            head.Children.Add(new TextBlock
             {
-                Ui.Header(Layouts.PlaceTitle(_screen, i)),
-                Ui.Combo("Виджет", mains, slot.Main, id => Layouts.Find(id)!.Title + (kind == SlotKind.Small && id is "cpu" or "gpu" ? ", компактный" : ""), id =>
+                Foreground = Ui.Fg,
+                FontSize = Ui.TextSize,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+                Inlines =
+                {
+                    new System.Windows.Documents.Run(Layouts.PlaceTitle(_screen, i)) { FontWeight = FontWeights.SemiBold },
+                    new System.Windows.Documents.Run("   " + summary) { Foreground = Ui.FgDim }
+                }
+            });
+            head.MouseLeftButtonUp += (_, _) => SelectSlot(open ? -1 : index, fromCanvas: false);
+
+            var children = new List<UIElement> { head };
+            if (open)
+            {
+                var mains = Layouts.Widgets.Where(w => w.Fits.Contains(kind)).Select(w => w.Id).ToList();
+                var triggers = new List<string> { "" };
+                triggers.AddRange(Layouts.Widgets.Where(w => w.Condition != null && w.Fits.Contains(kind)).Select(w => w.Id));
+
+                var mainCombo = Ui.Combo("Виджет", mains, slot.Main, Name, id =>
                 {
                     if (_rebuildingUi) return;
                     slot.Main = id;
                     LayoutEdited(index);
-                })
-            };
-            if (triggers.Count > 1)
-                children.Add(Ui.Combo("По условию", triggers, slot.Trigger,
-                    id => id.Length == 0 ? "нет" : $"{Layouts.Find(id)!.Title}, когда {Layouts.Find(id)!.Condition}", id =>
-                    {
-                        if (_rebuildingUi) return;
-                        slot.Trigger = id;
-                        LayoutEdited(index);
-                    }, "Источников для плеера и Claude пока нет, условия у них не выполняются. Как виджет будет выглядеть, показывает галка «По условию» над холстом."));
+                });
+                if (mainCombo is FrameworkElement m) m.Margin = new Thickness(0, 12, 0, 4);
+                children.Add(mainCombo);
+
+                if (triggers.Count > 1)
+                    children.Add(Ui.Combo("По условию", triggers, slot.Trigger,
+                        id => id.Length == 0 ? "нет" : $"{Layouts.Find(id)!.Title}, когда {Layouts.Find(id)!.Condition}", id =>
+                        {
+                            if (_rebuildingUi) return;
+                            slot.Trigger = id;
+                            LayoutEdited(index);
+                        }, "Пока условие не выполнено, на месте стоит основной виджет. Как виджет по условию выглядит, показывает галка «По условию» над холстом."));
+            }
 
             var card = Card(children.ToArray());
-            if (i == _selected)
+            if (open)
             {
                 card.SetResourceReference(Border.BorderBrushProperty, "AccentFillColorDefaultBrush");
                 card.BorderThickness = new Thickness(2);
                 selectedCard = card;
             }
-            card.PreviewMouseLeftButtonDown += (_, _) => { if (_selected != index) SelectSlot(index, fromCanvas: false); };
             stack.Children.Add(card);
         }
 
