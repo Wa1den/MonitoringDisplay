@@ -92,7 +92,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .drive .bar{height:16px}
 
 /* плеер */
-#player{justify-content:space-between}
+.card[data-w="player"]{justify-content:space-between}
 .pl{display:flex;gap:26px;align-items:center;min-height:0}
 .cover{flex:none;border-radius:22px;position:relative;overflow:hidden;width:224px;height:224px;
   background:linear-gradient(160deg,#18284a 0%,#2c3f7a 45%,#7a4f9a 100%);box-shadow:0 12px 34px rgba(0,0,0,.5)}
@@ -147,6 +147,13 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .empty{font-size:36px;color:var(--t3)}
 .wx[hidden]{display:none}
 .gauge.none .val,.gauge.none small{display:none}
+
+/* плеер */
+.cover .coverImg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+.cover.has .coverImg{display:block}
+.mTitle{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mArtist{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prog .bar i{transition:width 1s linear}
 
 /* холст окна настроек: карточки выбираются щелчком */
 .preview .card{cursor:pointer;transition:box-shadow .15s}
@@ -283,16 +290,16 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 
   <section class="card" data-w="player">
     <div class="pl">
-      <div class="cover"></div>
+      <div class="cover"><img class="coverImg" alt=""></div>
       <div style="min-width:0">
-        <div class="src">Player</div>
-        <div class="ttl">—</div>
-        <div class="art">no data</div>
+        <div class="src mSrc">Player</div>
+        <div class="ttl mTitle">—</div>
+        <div class="art mArtist">nothing plays</div>
       </div>
     </div>
     <div class="prog">
-      <div class="bar"><i></i></div>
-      <div class="times"><span></span><span></span></div>
+      <div class="bar"><i class="mBar"></i></div>
+      <div class="times"><span class="mPos"></span><span class="mDur"></span></div>
     </div>
   </section>
 
@@ -450,11 +457,31 @@ function renderCards(){
     : '';
   all('.sessions').forEach(e => e.innerHTML = sessions);
 
+  renderPlayer();
+
   const g = S.game;
   setText('.gameName', g ? g.name : (PREVIEW ? 'no game' : ''));
   setText('.gameTime', g ? g.min + ' min' : '');
 
   all('[data-chart]').forEach(el => drawChart(el, el.dataset.chart === 'ft' ? (S.ft || []) : (H[el.dataset.chart] || [])));
+}
+
+const clock = s => s > 0 ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '';
+
+/// Трек из системных медиасессий; обложка приходит отдельным адресом и меняется вместе с ключом.
+function renderPlayer(){
+  const m = S.media;
+  setText('.mSrc', m ? (m.app + (m.playing ? '' : ' · paused')) : 'Player');
+  setText('.mTitle', m && m.title ? m.title : '—');
+  setText('.mArtist', m ? (m.artist || m.album || '') : 'nothing plays');
+  setText('.mPos', m ? clock(m.pos) : '');
+  setText('.mDur', m ? clock(m.dur) : '');
+  all('.mBar').forEach(e => e.style.width = m && m.dur > 0 ? Math.min(100, m.pos / m.dur * 100) + '%' : '0%');
+  all('.cover').forEach(c => {
+    const img = c.querySelector('.coverImg'), src = m && m.cover ? 'cover?k=' + m.cover : '';
+    if (img.getAttribute('src') !== src){ if (src) img.setAttribute('src', src); else img.removeAttribute('src'); }
+    c.classList.toggle('has', !!src);
+  });
 }
 
 /// Какой экран и какие карточки сейчас на панели. Виджет по условию встаёт на место основного,
