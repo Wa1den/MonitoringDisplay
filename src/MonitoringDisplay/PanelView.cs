@@ -1,0 +1,147 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Threading.Tasks;
+
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+
+namespace MonitoringDisplay;
+
+/// <summary>
+/// The panel page in a WebView2: on its own screen, and as the canvas of the settings window.
+///
+/// The page lives inside the exe and is served from resources under https://panel.local, so
+/// a single-file build carries it and nothing listens on a port. With --panel-dir the files
+/// are read from that folder instead, for editing the page without a rebuild.
+/// </summary>
+public sealed class PanelView : WebView2
+{
+    const string Origin = "https://panel.local/";
+
+    readonly string? _panelDir;
+    readonly bool _devTools;
+
+    /// <summary>The canvas copy: clicks on cards are reported, the screen and selection come from the window.</summary>
+    public bool IsPreview { get; }
+
+    /// <summary>A message from the page, on the UI thread.</summary>
+    public event Action<PanelView, string>? Message;
+
+    public bool Ready { get; private set; }
+
+    public PanelView(bool preview, bool devTools, string? panelDir, bool sandbox)
+    {
+        IsPreview = preview;
+        _devTools = devTools;
+        _panelDir = panelDir;
+
+        DefaultBackgroundColor = System.Drawing.Color.Black;   // без белой вспышки до загрузки страницы
+
+        // обе копии страницы живут в одном окружении WebView2 и в одной папке данных
+        CreationProperties = new CoreWebView2CreationProperties
+        {
+            UserDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                                          "MonitoringDisplay", sandbox ? "WebView2-sandbox" : "WebView2")
+        };
+
+        Loaded += async (_, _) => await InitAsync();
+    }
+
+    async Task InitAsync()
+    {
+        if (CoreWebView2 != null) return;
+        try
+        {
+            await EnsureCoreWebView2Async();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("панель", "WebView2 не запустился: " + ex.Message);
+            return;
+        }
+
+        var core = CoreWebView2!;
+        core.Settings.AreDefaultContextMenusEnabled = false;
+        core.Settings.IsZoomControlEnabled = false;
+        core.Settings.IsStatusBarEnabled = false;
+        core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+        core.Settings.AreDevToolsEnabled = _devTools;
+
+        core.AddWebResourceRequestedFilter(Origin + "*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += (_, e) =>
+        {
+            string path = new Uri(e.Request.Uri).AbsolutePath.TrimStart('/');
+            if (path.Length == 0) path = "index.html";
+            var stream = OpenAsset(path);
+            e.Response = stream == null
+                ? core.Environment.CreateWebResourceResponse(null, 404, "Not Found", "")
+                : core.Environment.CreateWebResourceResponse(stream, 200, "OK", "Content-Type: " + Mime(path) + "\nCache-Control: no-store");
+        };
+
+        core.WebMessageReceived += (_, e) =>
+        {
+            string? text = null;
+            try { text = e.TryGetWebMessageAsString(); } catch (ArgumentException) { }
+            if (text == null) return;
+            if (text == "ready") Ready = true;
+            Message?.Invoke(this, text);
+        };
+
+        core.NavigationStarting += (_, _) => Ready = false;
+        core.ProcessFailed += (_, e) =>
+        {
+            Log.Write("панель", "процесс WebView2 упал: " + e.ProcessFailedKind + ", страница перезагружается");
+            Ready = false;
+            Dispatcher.BeginInvoke(() => { try { CoreWebView2?.Reload(); } catch { } });
+        };
+
+        core.Navigate(Origin + (IsPreview ? "index.html?preview" : "index.html"));
+    }
+
+    /// <summary>Reloads the page; the history comes back with the page's next "ready".</summary>
+    public new void Reload()
+    {
+        Ready = false;
+        CoreWebView2?.Reload();
+    }
+
+    public void Post(string json)
+    {
+        if (!Ready || CoreWebView2 == null) return;
+        try { CoreWebView2.PostWebMessageAsJson(json); }
+        catch (Exception ex) { Log.Write("панель", "сообщение странице: " + ex.Message); }
+    }
+
+    /// <summary>The page as a PNG, for checking a sandbox run without looking at the screen.</summary>
+    public async Task SnapshotAsync(string file)
+    {
+        if (CoreWebView2 == null) return;
+        using var fs = File.Create(file);
+        await CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
+    }
+
+    Stream? OpenAsset(string path)
+    {
+        if (path.Contains("..")) return null;
+        if (_panelDir != null)
+        {
+            string file = Path.Combine(_panelDir, path.Replace('/', Path.DirectorySeparatorChar));
+            return File.Exists(file) ? new MemoryStream(File.ReadAllBytes(file)) : null;
+        }
+
+        var asm = Assembly.GetExecutingAssembly();
+        return asm.GetManifestResourceStream("panel/" + path) ?? asm.GetManifestResourceStream("panel/" + path.Replace('/', '\\'));
+    }
+
+    static string Mime(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".html" => "text/html; charset=utf-8",
+        ".js" => "text/javascript; charset=utf-8",
+        ".css" => "text/css; charset=utf-8",
+        ".svg" => "image/svg+xml",
+        ".png" => "image/png",
+        ".woff2" => "font/woff2",
+        _ => "application/octet-stream"
+    };
+}

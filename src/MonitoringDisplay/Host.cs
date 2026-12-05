@@ -83,7 +83,50 @@ public sealed class Host : IDisposable
         _nextDisks = DateTime.MinValue;
     }
 
-    public void ReloadPage() => _window.Reload();
+    public void ReloadPage()
+    {
+        foreach (var v in _views) v.Reload();
+    }
+
+    // ---- холст ----
+
+    /// <summary>The screen the canvas shows: one of <see cref="Layouts.Screens"/>.</summary>
+    public string PreviewScreen { get; private set; } = Layouts.Main;
+    public int PreviewSelected { get; private set; } = -1;
+
+    /// <summary>The canvas shows the conditional widgets as if their conditions held, to see how they look.</summary>
+    public bool PreviewTriggers { get; private set; }
+
+    /// <summary>A card clicked on the canvas: its place on the screen the canvas shows.</summary>
+    public event Action<int>? SlotClicked;
+
+    public void SetPreview(string screen, int selected, bool triggers)
+    {
+        PreviewScreen = screen;
+        PreviewSelected = selected;
+        PreviewTriggers = triggers;
+        Resend();
+    }
+
+    /// <summary>The layout changed in the window: every copy of the page rebuilds it now, not on the next second.</summary>
+    public void LayoutChanged() => Resend();
+
+    /// <summary>The page shown in the settings window; its messages and data go through the same path as the panel's.</summary>
+    public PanelView CreatePreview()
+    {
+        var view = new PanelView(preview: true, devTools: _options.Sandbox || _options.PanelDir != null, _options.PanelDir, _options.Sandbox);
+        AddView(view);
+        return view;
+    }
+
+    readonly List<PanelView> _views = new();
+    Dictionary<string, object?>? _last;
+
+    void AddView(PanelView view)
+    {
+        view.Message += OnPageMessage;
+        _views.Add(view);
+    }
 
     public Host(RunOptions options, Config config)
     {
@@ -92,7 +135,7 @@ public sealed class Host : IDisposable
         _disks = new DiskSource(_config);
 
         _window = new PanelWindow(options.Sandbox, options.PanelDir);
-        _window.Message += OnPageMessage;
+        AddView(_window.View);
 
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaysChanged;
     }
@@ -151,17 +194,52 @@ public sealed class Host : IDisposable
         _window.MoveTo(_config.PanelShown ? _screen : null);
     }
 
-    void OnPageMessage(string text)
+    void OnPageMessage(PanelView view, string text)
     {
-        if (text != "ready") return;
-        _window.MarkReady();
-
-        var snapshot = new Dictionary<string, object?>
+        if (text == "ready")
         {
-            ["hist"] = _history.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray()),
+            var snapshot = new Dictionary<string, object?>
+            {
+                ["hist"] = _history.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray()),
+            };
+            view.Post(JsonSerializer.Serialize(snapshot));
+            if (_last != null) Send(view, _last, null);
+            return;
+        }
+
+        // щелчок по карточке на холсте: {"slot":2}
+        if (view.IsPreview && text.StartsWith("{"))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(text);
+                if (doc.RootElement.TryGetProperty("slot", out var slot)) SlotClicked?.Invoke(slot.GetInt32());
+            }
+            catch (JsonException) { }
+        }
+    }
+
+    /// <summary>The last values again, without new chart points: the layout or the canvas view changed.</summary>
+    void Resend()
+    {
+        if (_last == null) return;
+        foreach (var v in _views) Send(v, _last, null);
+    }
+
+    /// <summary>
+    /// One message to one copy of the page. The canvas copy also gets which screen to show,
+    /// the selected place and whether to show conditional widgets.
+    /// </summary>
+    void Send(PanelView view, Dictionary<string, object?> s, Dictionary<string, object?>? extra)
+    {
+        var msg = new Dictionary<string, object?>
+        {
+            ["s"] = s,
+            ["L"] = _config.PanelLayout.ToDictionary(kv => kv.Key, kv => kv.Value.Select(x => new { m = x.Main, t = x.Trigger }).ToArray()),
         };
-        _window.Post(JsonSerializer.Serialize(snapshot));
-        Tick();
+        if (extra != null) foreach (var (k, v) in extra) msg[k] = v;
+        if (view.IsPreview) msg["P"] = new { screen = PreviewScreen, sel = PreviewSelected, force = PreviewTriggers };
+        view.Post(JsonSerializer.Serialize(msg));
     }
 
     void Tick()
@@ -211,6 +289,9 @@ public sealed class Host : IDisposable
         s["claude"] = null;
         s["bats"] = null;
 
+        // условия виджетов «по условию»; у обоих пока нет источника
+        s["active"] = new Dictionary<string, bool> { ["player"] = false, ["claude"] = false };
+
         var game = _options.FakeGame ? FakeGame() : _rtss.Take();
         double?[] frames = Array.Empty<double?>();
         if (game is { } g)
@@ -248,7 +329,11 @@ public sealed class Host : IDisposable
             while (q.Count > HistoryLength) q.Dequeue();
             add[key] = v;
         }
-        _window.Post(JsonSerializer.Serialize(new Dictionary<string, object?> { ["s"] = s, ["add"] = add, ["ft"] = frames }));
+        // время кадра уходит целиком: оно своё у каждого приложения
+        s["ft"] = frames;
+        _last = s;
+        var extra = new Dictionary<string, object?> { ["add"] = add };
+        foreach (var v in _views) Send(v, s, extra);
     }
 
     (string Name, DateTime Since, double Fps, double Low1, double[] FrameTimes)? FakeGame()
@@ -297,7 +382,13 @@ public sealed class Host : IDisposable
         while (!token.IsCancellationRequested)
         {
             try { await Task.Delay(5000, token); } catch (OperationCanceledException) { return; }
-            try { await _window.SnapshotAsync(Path.Combine(Config.Folder, "panel.png")); }
+            try
+            {
+                await _window.View.SnapshotAsync(Path.Combine(Config.Folder, "panel.png"));
+                // холст окна настроек: снимок окна через WPF его не видит, WebView2 рисуется своим окном
+                foreach (var v in _views.Where(v => v.IsPreview && v.IsVisible))
+                    await v.SnapshotAsync(Path.Combine(Config.Folder, "canvas.png"));
+            }
             catch (Exception ex) { Log.Write("песочница", "снимок: " + ex.Message); }
             if (_options.ExitAfterSeconds > 0 && DateTime.UtcNow - start >= TimeSpan.FromSeconds(_options.ExitAfterSeconds))
                 ExitRequested?.Invoke();
