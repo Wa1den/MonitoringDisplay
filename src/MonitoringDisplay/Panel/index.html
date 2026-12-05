@@ -119,11 +119,27 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .ses span{overflow:hidden;text-overflow:ellipsis}
 .ses i{width:18px;height:18px;border-radius:50%}
 .ses .s{color:var(--t3);font-size:36px}
-.ses.run i{background:var(--t1);animation:pulse 1.6s infinite}
-.ses.ask i{background:var(--warn)}
-.ses.ask .s{color:var(--warn)}
-.ses.idle i{border:3px solid var(--t3)}
-.ses.idle .s{color:var(--t3)}
+/* статус сессии Claude: работает — зелёный, ждёт ответа — жёлтый, свободна — серый; имя остаётся белым */
+:root{--s-run:#3dbb5d;--s-ask:#fab219;--s-idle:#8b8a85}
+.ses.run i{background:var(--s-run);animation:pulse 1.6s infinite}
+.ses.run .s{color:var(--s-run)}
+.ses.ask i{background:var(--s-ask)}
+.ses.ask .s{color:var(--s-ask)}
+.ses.idle i{border:3px solid var(--s-idle)}
+.ses.idle .s{color:var(--s-idle)}
+
+/* крупная карточка Claude: кольцо 5-часового лимита и длинный список сессий */
+.cw{display:grid;grid-template-columns:250px 1fr;gap:0 32px;flex:1;min-height:0;margin-top:4px}
+.cwl{display:flex;flex-direction:column;align-items:center}
+.cw .gauge{width:250px;height:250px}
+.cw .gv .n{font-size:96px}
+.cw .gv .n small{font-size:40px;color:var(--t2);vertical-align:top;line-height:1.5}
+.cw .gv .rs{position:absolute;left:0;right:0;text-align:center;top:calc(50% + 52px);font-size:28px;color:var(--t3)}
+.cwk{font-size:34px;color:var(--t2);margin-top:-8px;white-space:nowrap}
+.cwk b{color:var(--t1);font-weight:400}
+.cw .sess{margin-top:0;align-self:start}
+.cw .ses{height:60px;font-size:36px;gap:12px}
+.cw .ses .s{font-size:30px}
 @keyframes pulse{50%{opacity:.25}}
 
 /* игра */
@@ -300,6 +316,19 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
       </div>
     </div>
     <div class="sess sessions"></div>
+  </section>
+
+  <section class="card" data-w="claudeWide">
+    <div class="hd"><span class="lbl" style="--c:var(--ai)">Claude</span><span class="r claudeCount"></span></div>
+    <div class="cw">
+      <div class="cwl">
+        <div class="gauge" data-gauge="claude.h5" data-min="0" data-max="100" data-warn="90" data-stroke="13" style="--c:var(--ai)">
+          <div class="gv"><div class="n"><span data-v="claude.h5"></span><small>%</small></div><div class="rs h5reset"></div></div>
+        </div>
+        <div class="cwk">week <b data-v="claude.wk"></b><b>%</b> · <span class="wkresetShort"></span></div>
+      </div>
+      <div class="sess sessions" data-rows="5" data-time></div>
+    </div>
   </section>
 
   <section class="card" data-w="player">
@@ -529,14 +558,22 @@ function renderCards(){
   const noLimits = c.h5 == null && c.wk == null;
   setText('.h5reset', noLimits ? 'no limits' : 'resets ' + (c.h5reset || '—'));
   setText('.wkreset', noLimits ? '' : 'resets ' + (c.wkreset || '—'));
+  setText('.wkresetShort', c.wkreset || '');
   const esc = t => String(t).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
-  const sessions = (c.sessions || []).map(x => {
-    const cls = x.state === 'busy' ? 'run' : x.state === 'idle' ? 'idle' : 'ask';
-    const what = cls === 'run' ? 'working' : cls === 'ask' ? 'waiting' : 'idle';
-    return `<div class="ses ${cls}"><i></i><span>${esc(x.name)}</span><span class="s">${what}</span></div>`;
-  }).join('') || '<div class="ses idle"><i></i><span>no sessions</span><span class="s"></span></div>';
-  all('.sessions').forEach(e => e.innerHTML = sessions);
-  setText('.claudeCount', c.count > 2 ? c.count + ' sessions' : '');
+  const ago = m => m < 1 ? 'now' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h';
+
+  // у каждой карточки своё число строк: в малой две, в крупной пять и время в статусе
+  all('.sessions').forEach(e => {
+    const rows = +e.dataset.rows || 2, withTime = 'time' in e.dataset;
+    const list = (c.sessions || []).slice(0, rows);
+    e.innerHTML = list.map(x => {
+      const cls = x.state === 'busy' ? 'run' : x.state === 'idle' ? 'idle' : 'ask';
+      const what = (cls === 'run' ? 'working' : cls === 'ask' ? 'waiting' : 'idle') + (withTime ? ' · ' + ago(x.min) : '');
+      return `<div class="ses ${cls}"><i></i><span>${esc(x.name)}</span><span class="s">${what}</span></div>`;
+    }).join('') || '<div class="ses idle"><i></i><span>no sessions</span><span class="s"></span></div>';
+    const count = e.closest('.card').querySelector('.claudeCount');
+    if (count) count.textContent = c.count > rows ? c.count + ' sessions' : '';
+  });
 
   renderPlayer();
 
@@ -582,6 +619,7 @@ function plan(){
     const useTrigger = slot.t && (active[slot.t] || (PREVIEW && P.force));
     let id = useTrigger ? slot.t : slot.m;
     if ((id === 'cpu' || id === 'gpu') && span === 2) id += 'Mini';
+    if (id === 'claude' && span === 3) id = 'claudeWide';
     return {id, span, trigger: useTrigger};
   });
   return {screen, slots, sel: PREVIEW ? P.sel : -1, W};

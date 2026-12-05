@@ -22,7 +22,7 @@ public sealed record ClaudeLimit(double Percent, DateTimeOffset? ResetsAt);
 /// A file outlives a session that crashed, so a session counts only while its process runs.
 ///
 /// The limits are not on disk anywhere Claude Code keeps them: the mod engine hands them to
-/// mods (<c>$.session.usage()</c>). A mod writes them to <c>%LOCALAPPDATA%\claude-mods\usage.json</c>,
+/// mods (<c>$.session.usage()</c>). The mod usage-share writes them to <c>~/.claude/usage-share/usage.json</c>,
 /// format in Docs/Решения.md, «Передача лимитов Claude».
 /// </summary>
 public sealed class ClaudeSource
@@ -30,8 +30,14 @@ public sealed class ClaudeSource
     static readonly string SessionsDir =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "sessions");
 
+    /// <summary>
+    /// In the profile, not in %LOCALAPPDATA%: Claude Desktop is an MSIX package, and what its
+    /// processes write under AppData lands in the package's private copy
+    /// (Packages\Claude_…\LocalCache), which a program outside the package does not see. The
+    /// first version of the mod wrote there, and the panel showed no limits (05.12.2026).
+    /// </summary>
     public static readonly string DefaultUsageFile =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "claude-mods", "usage.json");
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "usage-share", "usage.json");
 
     /// <summary>Limits older than this are not shown: the mod has not run for half a day.</summary>
     static readonly TimeSpan UsageStale = TimeSpan.FromHours(12);

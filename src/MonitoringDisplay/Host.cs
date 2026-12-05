@@ -346,7 +346,7 @@ public sealed class Host : IDisposable
             wk = _claude.Week?.Percent,
             h5reset = ResetText(_claude.FiveHour),
             wkreset = ResetText(_claude.Week),
-            sessions = _claude.Sessions.Take(2).Select(x => new { name = x.Name, state = x.State, min = (int)(DateTime.UtcNow - x.Since).TotalMinutes }).ToArray(),
+            sessions = _claude.Sessions.Take(5).Select(x => new { name = x.Name, state = x.State, min = (int)(DateTime.UtcNow - x.Since).TotalMinutes }).ToArray(),
             count = _claude.Sessions.Count
         };
         // заряд от HeadsetSwitch и MouseKeep; устройство без данных — прочерк в шапке

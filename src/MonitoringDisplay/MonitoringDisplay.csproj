@@ -26,7 +26,7 @@
          они не встраиваются в exe, и путь у них настоящий. -->
     <NoWarn>$(NoWarn);IL3000</NoWarn>
 
-    <Version>0.7.0</Version>
+    <Version>0.8.0</Version>
     <Product>MonitoringDisplay</Product>
     <Authors>Wa1den</Authors>
     <Description>Панель мониторинга на отдельном экране</Description>

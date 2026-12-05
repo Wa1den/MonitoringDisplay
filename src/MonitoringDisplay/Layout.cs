@@ -57,7 +57,8 @@ public static class Layouts
 
     /// <summary>
     /// CPU and GPU fit a small place too: the page then draws their compact card, temperature
-    /// and one chart.
+    /// and one chart. Claude fits a wide place as well: a large ring of the five-hour limit and
+    /// a longer list of sessions.
     /// </summary>
     public static readonly WidgetInfo[] Widgets =
     {
@@ -66,7 +67,7 @@ public static class Layouts
         new("fps", "Игра: FPS и время кадра", new[] { SlotKind.Full }, null),
         new("mem", "Память", new[] { SlotKind.Small }, null),
         new("disks", "Диски", new[] { SlotKind.Small }, null),
-        new("claude", "Claude", new[] { SlotKind.Small }, "есть активные задачи"),
+        new("claude", "Claude", new[] { SlotKind.Wide, SlotKind.Small }, "есть активные задачи"),
         new("player", "Плеер", new[] { SlotKind.Small }, "играет музыка"),
         new("net", "Сеть", new[] { SlotKind.Small }, "трафик выше порога"),
     };
