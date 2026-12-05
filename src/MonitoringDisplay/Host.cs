@@ -31,7 +31,7 @@ public sealed class Host : IDisposable
     readonly Config _config;
     readonly AidaSource _aida = new();
     readonly RtssSource _rtss = new();
-    readonly MediaSource _media = new();
+    readonly MediaSource _media;
     readonly PingSource _ping;
     DateTime _netBusySince = DateTime.MinValue, _netBusyUntil = DateTime.MinValue;
 
@@ -140,6 +140,7 @@ public sealed class Host : IDisposable
         _config = config;
         _disks = new DiskSource(_config);
 
+        _media = new MediaSource(() => WidgetOptions.Hold(_config));
         PanelView.Covers = _media.Cover;
         _ping = new PingSource(() => _config.PingHost);
         _window = new PanelWindow(options.Sandbox, options.PanelDir);
@@ -264,6 +265,7 @@ public sealed class Host : IDisposable
         {
             ["s"] = s,
             ["L"] = _config.PanelLayout.ToDictionary(kv => kv.Key, kv => kv.Value.Select(x => new { m = x.Main, t = x.Trigger }).ToArray()),
+            ["W"] = WidgetOptions.ForPage(_config),
         };
         if (extra != null) foreach (var (k, v) in extra) msg[k] = v;
         if (view.IsPreview) msg["P"] = new { screen = PreviewScreen, sel = PreviewSelected, force = PreviewTriggers };

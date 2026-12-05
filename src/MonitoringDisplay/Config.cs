@@ -45,6 +45,9 @@ public sealed class Config
     /// <summary>Letters to show, in order; empty shows the fixed drives, at most four.</summary>
     public List<string> Disks { get; set; } = new();
 
+    /// <summary>Finer settings of each widget by its id (<see cref="WidgetOptions"/>).</summary>
+    public Dictionary<string, WidgetStyle> Widgets { get; set; } = new();
+
     /// <summary>Widgets in the places of each screen (<see cref="Layouts"/>).</summary>
     public Dictionary<string, List<SlotConfig>> PanelLayout { get; set; } = Layouts.Defaults();
 
@@ -107,6 +110,7 @@ public sealed class Config
             {
                 var config = JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath)) ?? new Config();
                 config.PanelLayout = Layouts.Normalize(config.PanelLayout);
+                config.Widgets ??= new();
                 return config;
             }
         }

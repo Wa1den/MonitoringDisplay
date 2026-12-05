@@ -1,0 +1,83 @@
+using System.Collections.Generic;
+using System.Linq;
+
+namespace MonitoringDisplay;
+
+/// <summary>
+/// Finer settings of one widget. Empty and zero mean "the default" (<see cref="WidgetOptions"/>),
+/// so a file written before a setting existed keeps the panel looking as it did.
+/// </summary>
+public sealed class WidgetStyle
+{
+    /// <summary>Accent colour as #rrggbb.</summary>
+    public string Color { get; set; } = "";
+
+    /// <summary>What the chart of the CPU and GPU cards shows: "load" or "temp".</summary>
+    public string Chart { get; set; } = "";
+
+    /// <summary>Temperature from which the ring turns yellow, °C.</summary>
+    public double Warn { get; set; }
+
+    /// <summary>Top of the frame time chart, ms.</summary>
+    public double FrameMax { get; set; }
+
+    /// <summary>How long the player stays forward after the music stops, s.</summary>
+    public int Hold { get; set; }
+}
+
+/// <summary>Defaults of the widget settings and the colours to choose from.</summary>
+public static class WidgetOptions
+{
+    /// <summary>
+    /// The colour choices: the categorical palette validated for the dark surface when the
+    /// panel was designed, plus two neutrals. Text on the panel stays white; the colour goes
+    /// to the label mark, the ring, the bars and the chart.
+    /// </summary>
+    public static readonly (string Name, string Hex)[] Palette =
+    {
+        ("Синий", "#3987e5"), ("Зелёный", "#0ca30c"), ("Аква", "#199e70"), ("Фиолетовый", "#9085e9"),
+        ("Жёлтый", "#c98500"), ("Оранжевый", "#d95926"), ("Пурпурный", "#d55181"), ("Красный", "#e66767"),
+        ("Белый", "#f0efec"), ("Серый", "#c3c2b7"),
+    };
+
+    static readonly Dictionary<string, string> DefaultColors = new()
+    {
+        ["cpu"] = "#3987e5", ["gpu"] = "#0ca30c", ["mem"] = "#9085e9", ["disks"] = "#c98500",
+        ["claude"] = "#d95926", ["net"] = "#199e70", ["player"] = "#f0efec", ["fps"] = "#c3c2b7",
+    };
+
+    public static string Color(Config c, string id) =>
+        Get(c, id).Color is { Length: 7 } color ? color : DefaultColors.GetValueOrDefault(id, "#c3c2b7");
+
+    public static string Chart(Config c, string id) => Get(c, id).Chart == "temp" ? "temp" : "load";
+
+    public static double Warn(Config c, string id) => Get(c, id).Warn is > 0 and var w ? w : id == "gpu" ? 83 : 85;
+
+    public static double FrameMax(Config c) => Get(c, "fps").FrameMax is > 0 and var m ? m : 40;
+
+    public static int Hold(Config c) => Get(c, "player").Hold is > 0 and var h ? h : 15;
+
+    static readonly WidgetStyle Empty = new();
+
+    /// <summary>
+    /// The settings of a widget for reading. Nothing is added to the settings here: an empty
+    /// entry written by a mere read would count as an unsaved edit.
+    /// </summary>
+    static WidgetStyle Get(Config c, string id) => c.Widgets.TryGetValue(id, out var style) ? style : Empty;
+
+    /// <summary>The settings of a widget for editing, created on the first edit.</summary>
+    public static WidgetStyle Edit(Config c, string id)
+    {
+        if (!c.Widgets.TryGetValue(id, out var style)) c.Widgets[id] = style = new WidgetStyle();
+        return style;
+    }
+
+    /// <summary>What the page gets: every widget with its settings resolved.</summary>
+    public static Dictionary<string, object> ForPage(Config c) => DefaultColors.Keys.ToDictionary(id => id, id => (object)new
+    {
+        color = Color(c, id),
+        chart = Chart(c, id),
+        warn = Warn(c, id),
+        max = id == "fps" ? FrameMax(c) : 0
+    });
+}

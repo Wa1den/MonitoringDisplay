@@ -101,7 +101,8 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .ttl{font-size:50px;font-weight:600;line-height:1.05;margin:6px 0 8px}
 .art{font-size:40px;color:var(--t2);line-height:1.15}
 .prog .bar{height:12px}
-.prog .bar i{background:var(--t1)}
+.prog .bar i{background:var(--player)}
+:root{--player:#f0efec;--fps:#c3c2b7}
 .times{display:flex;justify-content:space-between;font-size:36px;color:var(--t3);margin-top:6px}
 
 /* Claude */
@@ -333,7 +334,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
           <div><div class="k">CPU</div><div class="v"><span data-v="cpu.load"></span><small>%</small></div></div>
           <div><div class="k">VRAM</div><div class="v"><span data-v="vram.used" data-d="1"></span><small>GB</small></div></div>
         </div>
-        <div class="plot" data-chart="ft" data-min="0" data-max="40" data-grid="0,20,40" data-unit="ms" data-xl="−30 s" style="--c:var(--t2)"></div>
+        <div class="plot" data-chart="ft" data-min="0" data-max="40" data-grid="0,20,40" data-unit="ms" data-xl="−30 s" style="--c:var(--fps)"></div>
       </div>
     </div>
   </section>
@@ -357,6 +358,7 @@ let S = {};
 let H = {};
 let L = {main: [{m: 'cpu'}, {m: 'gpu'}, {m: 'mem'}, {m: 'disks'}, {m: 'claude'}], game: [{m: 'fps'}, {m: 'cpu'}, {m: 'gpu'}, {m: 'mem'}]};
 let P = {screen: 'main', sel: -1, force: false};
+let W = {};   // настройки виджетов: цвет, график, порог, шкала
 let shown = '';
 
 const grid = document.getElementById('grid');
@@ -538,7 +540,31 @@ function plan(){
     if ((id === 'cpu' || id === 'gpu') && span === 2) id += 'Mini';
     return {id, span, trigger: useTrigger};
   });
-  return {screen, slots, sel: PREVIEW ? P.sel : -1};
+  return {screen, slots, sel: PREVIEW ? P.sel : -1, W};
+}
+
+// цвет виджета — переменная на :root, на неё ссылаются метка, кольцо, полосы и график его карточки
+const COLOR_VARS = {cpu: '--cpu', gpu: '--gpu', mem: '--mem', disks: '--ssd', claude: '--ai', net: '--net', player: '--player', fps: '--fps'};
+function applyColors(){
+  for (const id in COLOR_VARS)
+    if (W[id] && W[id].color) document.documentElement.style.setProperty(COLOR_VARS[id], W[id].color);
+}
+
+/// Что показывает график CPU и GPU, порог «горячо» у кольца и верх шкалы времени кадра.
+function applyOptions(el, id){
+  const base = id.replace('Mini', ''), o = W[base];
+  if (!o) return;
+  el.querySelectorAll(`[data-gauge="${base}.temp"]`).forEach(g => g.dataset.warn = o.warn);
+  if ((id === 'cpu' || id === 'gpu') && o.chart === 'temp'){
+    const plot = el.querySelector('.plot');
+    plot.dataset.chart = id + '.temp';
+    plot.dataset.min = 30; plot.dataset.max = 100; plot.dataset.grid = '30,100';
+  }
+  if (id === 'fps' && o.max > 0){
+    const plot = el.querySelector('[data-chart="ft"]');
+    plot.dataset.max = o.max;
+    plot.dataset.grid = `0,${Math.round(o.max / 2)},${o.max}`;
+  }
 }
 
 function layout(){
@@ -552,6 +578,7 @@ function layout(){
     if (!tpl) el.className = 'card';
     el.style.gridColumn = `span ${slot.span}`;
     el.dataset.slot = i;
+    applyOptions(el, slot.id);
     if (i === p.sel) el.classList.add('sel');
     if (PREVIEW && slot.trigger) el.classList.add('trig');
     if (PREVIEW) el.addEventListener('click', () => window.chrome.webview.postMessage(JSON.stringify({slot: i})));
@@ -570,6 +597,7 @@ function onMessage(m){
   if (m.s) S = m.s;
   if (m.L) L = m.L;
   if (m.P) P = m.P;
+  if (m.W){ W = m.W; applyColors(); }
   if (m.add) for (const k in m.add){ (H[k] = H[k] || []).push(m.add[k]); if (H[k].length > N) H[k].splice(0, H[k].length - N); }
   layout();
   renderHeader();

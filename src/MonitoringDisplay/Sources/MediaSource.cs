@@ -27,10 +27,11 @@ public sealed class MediaSource : IDisposable
     const int PollMs = 1000;
 
     /// <summary>
-    /// How long the player stays "playing" after the music stops: a pause between tracks or a
-    /// short pause by hand should not swap the card on the panel back and forth.
+    /// How long, in seconds, the player stays "playing" after the music stops (15 by default):
+    /// a pause between tracks or a short pause by hand should not swap the card on the panel
+    /// back and forth.
     /// </summary>
-    static readonly TimeSpan HoldAfterStop = TimeSpan.FromSeconds(15);
+    readonly Func<int> _holdSeconds;
 
     readonly Thread _thread;
     readonly ManualResetEvent _stop = new(false);
@@ -44,8 +45,9 @@ public sealed class MediaSource : IDisposable
     string? _coverKey;
     bool _logged;
 
-    public MediaSource()
+    public MediaSource(Func<int> holdSeconds)
     {
+        _holdSeconds = holdSeconds;
         _thread = new Thread(Run) { IsBackground = true, Name = "media" };
         _thread.Start();
     }
@@ -59,7 +61,7 @@ public sealed class MediaSource : IDisposable
         get
         {
             lock (_gate)
-                return _track != null && (_track.Playing || DateTime.UtcNow - _lastPlaying < HoldAfterStop);
+                return _track != null && (_track.Playing || DateTime.UtcNow - _lastPlaying < TimeSpan.FromSeconds(_holdSeconds()));
         }
     }
 
