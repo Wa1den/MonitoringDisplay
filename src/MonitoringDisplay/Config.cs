@@ -36,6 +36,12 @@ public sealed class Config
     /// </summary>
     public Dictionary<string, string> DiskSensors { get; set; } = new();
 
+    /// <summary>Address to ping for the network card; empty switches the ping off.</summary>
+    public string PingHost { get; set; } = "";
+
+    /// <summary>Traffic, down and up together in MB/s, above which the network widget comes forward.</summary>
+    public double NetTriggerMBps { get; set; } = 2;
+
     /// <summary>Letters to show, in order; empty shows the fixed drives, at most four.</summary>
     public List<string> Disks { get; set; } = new();
 

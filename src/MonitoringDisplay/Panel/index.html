@@ -151,15 +151,24 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 /* плеер */
 .cover .coverImg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
 .cover.has .coverImg{display:block}
-.mTitle{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.mArtist{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mTitle{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.mArtist{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:14px}
 .prog .bar i{transition:width 1s linear}
+
+/* сеть: приём цветом, отдача серым; стрелки у чисел служат легендой графика */
+:root{--net:#199e70}
+.nrow{display:flex;gap:34px;margin-top:10px;white-space:nowrap}
+.nv{display:flex;align-items:baseline}
+.nv i{font-style:normal;font-size:46px;font-weight:600;margin-right:8px}
+.nv b{font-size:64px;font-weight:400;line-height:1}
+.nv small{font-size:30px;color:var(--t2);margin-left:6px}
+.net .plot{margin-top:14px}
 
 /* холст окна настроек: карточки выбираются щелчком */
 .preview .card{cursor:pointer;transition:box-shadow .15s}
 .preview .card:hover{box-shadow:inset 0 0 0 4px rgba(255,255,255,.18)}
 .preview .card.sel{box-shadow:inset 0 0 0 6px #3987e5}
-.card .badge{position:absolute;right:18px;bottom:14px;font-size:26px;color:var(--t3)}
+.preview .card.trig{outline:4px dashed rgba(255,255,255,.35);outline-offset:-12px}
 .card{position:relative}
 </style>
 </head>
@@ -205,7 +214,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
           <div class="v"><span data-v="cpu.power" data-d="1"></span><small>W</small></div>
           <div class="v"><span data-v="cpu.fan"></span><small>RPM</small></div>
         </div>
-        <div class="plot" data-chart="cpu.load" data-min="0" data-max="100" data-grid="0,100" data-unit="%" style="--c:var(--cpu)"></div>
+        <div class="plot" data-chart="cpu.load" data-min="0" data-max="100" data-grid="0,100" data-noy style="--c:var(--cpu)"></div>
       </div>
     </div>
   </section>
@@ -223,7 +232,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
           <div class="v"><span data-v="gpu.power" data-d="1"></span><small>W</small></div>
           <div class="v"><span data-v="gpu.fan"></span><small>RPM</small></div>
         </div>
-        <div class="plot" data-chart="gpu.load" data-min="0" data-max="100" data-grid="0,100" data-unit="%" style="--c:var(--gpu)"></div>
+        <div class="plot" data-chart="gpu.load" data-min="0" data-max="100" data-grid="0,100" data-noy style="--c:var(--gpu)"></div>
       </div>
     </div>
   </section>
@@ -294,13 +303,22 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
       <div style="min-width:0">
         <div class="src mSrc">Player</div>
         <div class="ttl mTitle">—</div>
-        <div class="art mArtist">nothing plays</div>
       </div>
     </div>
     <div class="prog">
+      <div class="art mArtist">nothing plays</div>
       <div class="bar"><i class="mBar"></i></div>
       <div class="times"><span class="mPos"></span><span class="mDur"></span></div>
     </div>
+  </section>
+
+  <section class="card net" data-w="net">
+    <div class="hd"><span class="lbl" style="--c:var(--net)">Network</span><span class="r netPing"></span></div>
+    <div class="nrow">
+      <div class="nv"><i style="color:var(--net)">↓</i><b class="netDown">—</b><small class="netDownU"></small></div>
+      <div class="nv"><i style="color:var(--t2)">↑</i><b class="netUp">—</b><small class="netUpU"></small></div>
+    </div>
+    <div class="plot" data-chart="net.down,net.up" data-colors="--net,--t2" data-min="0" data-max="auto" data-floor="1000" data-grid="auto" data-noy style="--c:var(--net)"></div>
   </section>
 
   <section class="card" data-w="fps">
@@ -356,34 +374,51 @@ document.querySelectorAll('#pool [data-gauge]').forEach(g => {
   g.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 200 200"><circle class="tr" ${c} stroke-dasharray="${ARC} ${C}"/><circle class="val" ${c} stroke-dasharray="0 ${C}"/></svg>`);
 });
 
-function drawChart(el, data){
+/// График по одному или нескольким рядам. data-chart — ключи через запятую, data-colors —
+/// цвета рядов (по умолчанию --c), data-max="auto" — масштаб по данным не ниже data-floor,
+/// data-noy — без подписей вертикальной оси: линия идёт на всю ширину карточки.
+function drawChart(el, series){
   const W = el.clientWidth, Ht = el.clientHeight;
   if (W < 20 || Ht < 20) return;
-  const n = el.dataset.chart === 'ft' ? NFT : N, xl = el.dataset.xl ?? '−10 min';
-  const min = +el.dataset.min, max = +el.dataset.max, lines = el.dataset.grid.split(',').map(Number), unit = el.dataset.unit || '';
-  const Lm = 96, R = 12, T = 16, B = xl ? 38 : 12, pw = W - Lm - R, ph = Ht - T - B;
+  const n = el.dataset.chart === 'ft' ? NFT : N, xl = el.dataset.xl ?? '−10 min', noy = 'noy' in el.dataset;
+  const all = series.flat().filter(v => v != null);
+  const min = +el.dataset.min;
+  const max = el.dataset.max === 'auto' ? Math.max(+el.dataset.floor || 1, ...all) * 1.1 : +el.dataset.max;
+  const lines = el.dataset.grid === 'auto' ? [min, max] : el.dataset.grid.split(',').map(Number), unit = el.dataset.unit || '';
+  const Lm = noy ? 0 : 96, R = noy ? 0 : 12, T = 16, B = xl ? 38 : 12, pw = W - Lm - R, ph = Ht - T - B;
   const x = i => Lm + i * pw / (n - 1);
   const y = v => T + ph * (1 - (Math.min(max, Math.max(min, v)) - min) / (max - min));
-  const color = getComputedStyle(el).getPropertyValue('--c').trim();
-  const id = 'g' + Math.random().toString(36).slice(2, 8);
-  let s = `<svg width="${W}" height="${Ht}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">` +
-          `<stop offset="0" stop-color="${color}" stop-opacity=".34"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>`;
-  lines.forEach((g, i) => s += `<line class="gl" x1="${Lm}" x2="${W - R}" y1="${y(g)}" y2="${y(g)}"/>` +
-    `<text x="${Lm - 14}" y="${y(g) + 11}" text-anchor="end">${g}${i === lines.length - 1 && unit ? (unit === '°' ? '°' : ' ' + unit) : ''}</text>`);
+  const style = getComputedStyle(el);
+  const colors = (el.dataset.colors || '').split(',').filter(Boolean).map(c => c.startsWith('--') ? style.getPropertyValue(c).trim() : c);
+  if (!colors.length) colors.push(style.getPropertyValue('--c').trim());
+
+  let s = `<svg width="${W}" height="${Ht}"><defs>`;
+  const ids = colors.map((c, k) => {
+    const id = 'g' + Math.random().toString(36).slice(2, 8);
+    s += `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="${k ? .18 : .34}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient>`;
+    return id;
+  });
+  s += '</defs>';
+  lines.forEach((g, i) => {
+    s += `<line class="gl" x1="${Lm}" x2="${W - R}" y1="${y(g)}" y2="${y(g)}"/>`;
+    if (!noy) s += `<text x="${Lm - 14}" y="${y(g) + 11}" text-anchor="end">${g}${i === lines.length - 1 && unit ? (unit === '°' ? '°' : ' ' + unit) : ''}</text>`;
+  });
 
   // пропуски (нет данных, пауза игры) рвут линию, а не тянут её к нулю
-  const off = n - data.length;
-  let seg = [];
-  const flush = () => {
-    if (seg.length > 1){
-      const pts = seg.map(([i, v]) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
-      s += `<path d="M${pts.join('L')}L${x(seg[seg.length - 1][0])},${y(min)}L${x(seg[0][0])},${y(min)}Z" fill="url(#${id})"/>`;
-      s += `<path d="M${pts.join('L')}" fill="none" stroke="${color}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>`;
-    }
-    seg = [];
-  };
-  data.forEach((v, i) => { if (v == null) flush(); else seg.push([i + off, v]); });
-  flush();
+  series.forEach((data, k) => {
+    const color = colors[k] || colors[0], off = n - data.length;
+    let seg = [];
+    const flush = () => {
+      if (seg.length > 1){
+        const pts = seg.map(([i, v]) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
+        s += `<path d="M${pts.join('L')}L${x(seg[seg.length - 1][0])},${y(min)}L${x(seg[0][0])},${y(min)}Z" fill="url(#${ids[k] || ids[0]})"/>`;
+        s += `<path d="M${pts.join('L')}" fill="none" stroke="${color}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+      }
+      seg = [];
+    };
+    data.forEach((v, i) => { if (v == null) flush(); else seg.push([i + off, v]); });
+    flush();
+  });
 
   if (xl) s += `<text x="${Lm}" y="${Ht - 2}">${xl}</text><text x="${W - R}" y="${Ht - 2}" text-anchor="end">now</text>`;
   el.innerHTML = s + '</svg>';
@@ -459,11 +494,18 @@ function renderCards(){
 
   renderPlayer();
 
+  // скорость приходит в КБ/с; от тысячи — в МБ/с с одним знаком
+  const rate = kb => kb == null ? ['—', ''] : kb >= 1000 ? [nf(1).format(kb / 1024), 'MB/s'] : [nf(0).format(kb), 'KB/s'];
+  const [dv, du] = rate(S['net.down']), [uv, uu] = rate(S['net.up']);
+  setText('.netDown', dv); setText('.netDownU', du);
+  setText('.netUp', uv); setText('.netUpU', uu);
+  setText('.netPing', S['net.pinging'] ? (S['net.ping'] != null ? S['net.ping'] + ' ms' : 'no ping') : '');
+
   const g = S.game;
   setText('.gameName', g ? g.name : (PREVIEW ? 'no game' : ''));
   setText('.gameTime', g ? g.min + ' min' : '');
 
-  all('[data-chart]').forEach(el => drawChart(el, el.dataset.chart === 'ft' ? (S.ft || []) : (H[el.dataset.chart] || [])));
+  all('[data-chart]').forEach(el => drawChart(el, el.dataset.chart.split(',').map(k => k === 'ft' ? (S.ft || []) : (H[k] || []))));
 }
 
 const clock = s => s > 0 ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '';
@@ -511,7 +553,7 @@ function layout(){
     el.style.gridColumn = `span ${slot.span}`;
     el.dataset.slot = i;
     if (i === p.sel) el.classList.add('sel');
-    if (PREVIEW && slot.trigger) el.insertAdjacentHTML('beforeend', '<span class="badge">by condition</span>');
+    if (PREVIEW && slot.trigger) el.classList.add('trig');
     if (PREVIEW) el.addEventListener('click', () => window.chrome.webview.postMessage(JSON.stringify({slot: i})));
     grid.appendChild(el);
   });
