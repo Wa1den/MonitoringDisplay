@@ -42,7 +42,7 @@ public sealed class ClaudeSource
     /// <summary>Limits older than this are not shown: the mod has not run for half a day.</summary>
     static readonly TimeSpan UsageStale = TimeSpan.FromHours(12);
 
-    /// <summary>The "active tasks" condition holds this long after the last busy session, so a short pause between turns does not swap cards.</summary>
+    /// <summary>The condition holds this long after the last session that worked or waited, so a short pause between turns does not swap cards.</summary>
     static readonly TimeSpan HoldAfterBusy = TimeSpan.FromSeconds(30);
 
     /// <summary>The usage file; a sandbox run reads one from its own folder instead of the real one.</summary>
@@ -57,13 +57,17 @@ public sealed class ClaudeSource
     public ClaudeLimit? FiveHour { get; private set; }
     public ClaudeLimit? Week { get; private set; }
 
-    /// <summary>The widget's condition: a session works now or stopped a moment ago.</summary>
+    /// <summary>
+    /// The widget's condition: a session works or waits for an answer now, or did a moment ago.
+    /// Anything but "idle" counts, waiting included (the user's request of 05.12.2026): a session
+    /// that waits for a permission or a question needs a look as much as one that works.
+    /// </summary>
     public bool Active => DateTime.UtcNow - _lastBusy < HoldAfterBusy;
 
     public void Refresh()
     {
         Sessions = ReadSessions();
-        if (Sessions.Any(s => s.State == "busy")) _lastBusy = DateTime.UtcNow;
+        if (Sessions.Any(s => s.State != "idle")) _lastBusy = DateTime.UtcNow;
         ReadUsage();
     }
 

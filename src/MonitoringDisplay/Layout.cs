@@ -67,7 +67,7 @@ public static class Layouts
         new("fps", "Игра: FPS и время кадра", new[] { SlotKind.Full }, null),
         new("mem", "Память", new[] { SlotKind.Small }, null),
         new("disks", "Диски", new[] { SlotKind.Small }, null),
-        new("claude", "Claude", new[] { SlotKind.Wide, SlotKind.Small }, "есть активные задачи"),
+        new("claude", "Claude", new[] { SlotKind.Wide, SlotKind.Small }, "сессия работает или ждёт ответа"),
         new("player", "Плеер", new[] { SlotKind.Small }, "играет музыка"),
         new("net", "Сеть", new[] { SlotKind.Small }, "трафик выше порога"),
     };
