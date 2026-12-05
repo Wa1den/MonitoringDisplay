@@ -34,6 +34,9 @@ public sealed class Host : IDisposable
     readonly RtssSource _rtss = new();
     readonly MediaSource _media;
     readonly PingSource _ping;
+    readonly BatterySource _headset = new("HeadsetSwitch");
+    readonly BatterySource _mouse = new("MouseKeep");
+    readonly ClaudeSource _claude;
     DateTime _netBusySince = DateTime.MinValue, _netBusyUntil = DateTime.MinValue;
 
     /// <summary>The track for the window's status readout.</summary>
@@ -145,10 +148,21 @@ public sealed class Host : IDisposable
         _media = new MediaSource(() => WidgetOptions.Hold(_config));
         PanelView.Covers = _media.Cover;
         _ping = new PingSource(() => _config.PingHost);
+        _claude = new ClaudeSource(options.Sandbox ? Path.Combine(Config.Folder, "usage.json") : null);
         _window = new PanelWindow(options.Sandbox, options.PanelDir);
         AddView(_window.View);
 
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaysChanged;
+    }
+
+    /// <summary>When a usage window resets, for the card: "01:12" within a day, "Tue 23:02" later.</summary>
+    static string? ResetText(ClaudeLimit? limit)
+    {
+        if (limit?.ResetsAt is not { } at) return null;
+        var local = at.ToLocalTime();
+        return at - DateTimeOffset.Now < TimeSpan.FromHours(24)
+            ? local.ToString("HH:mm")
+            : local.ToString("ddd HH:mm", System.Globalization.CultureInfo.GetCultureInfo("en-GB"));
     }
 
     /// <summary>
@@ -324,9 +338,25 @@ public sealed class Host : IDisposable
 
         s["weather"] = _weather == null ? null : new { temp = _weather.Temp, feels = _weather.Feels, text = _weather.Text, icon = _weather.Icon, day = _weather.IsDay };
 
-        // источники, у которых пока нет обратной стороны: панель показывает заготовки
-        s["claude"] = null;
-        s["bats"] = null;
+        // Claude: сессии из ~/.claude/sessions, лимиты из файла мода
+        _claude.Refresh();
+        s["claude"] = new
+        {
+            h5 = _claude.FiveHour?.Percent,
+            wk = _claude.Week?.Percent,
+            h5reset = ResetText(_claude.FiveHour),
+            wkreset = ResetText(_claude.Week),
+            sessions = _claude.Sessions.Take(2).Select(x => new { name = x.Name, state = x.State, min = (int)(DateTime.UtcNow - x.Since).TotalMinutes }).ToArray(),
+            count = _claude.Sessions.Count
+        };
+        // заряд от HeadsetSwitch и MouseKeep; устройство без данных — прочерк в шапке
+        var headset = _headset.Read();
+        var mouse = _mouse.Read();
+        s["bats"] = new Dictionary<string, object?>
+        {
+            ["headset"] = headset == null ? null : new { pct = headset.Percent, charging = headset.Charging },
+            ["mouse"] = mouse == null ? null : new { pct = mouse.Percent, charging = mouse.Charging },
+        };
 
         var track = _media.Current;
         s["media"] = track == null ? null : new
@@ -336,7 +366,7 @@ public sealed class Host : IDisposable
         };
 
         // условия виджетов «по условию»; у Claude источника пока нет
-        s["active"] = new Dictionary<string, bool> { ["player"] = _media.Active, ["claude"] = false, ["net"] = NetBusy(down, up) };
+        s["active"] = new Dictionary<string, bool> { ["player"] = _media.Active, ["claude"] = _claude.Active, ["net"] = NetBusy(down, up) };
 
         var game = _options.FakeGame ? FakeGame() : _rtss.Take();
         double?[] frames = Array.Empty<double?>(), fpsHistory = Array.Empty<double?>();
@@ -456,6 +486,8 @@ public sealed class Host : IDisposable
         _rtss.Dispose();
         _media.Dispose();
         _ping.Dispose();
+        _headset.Dispose();
+        _mouse.Dispose();
         _window.Close();
     }
 }
