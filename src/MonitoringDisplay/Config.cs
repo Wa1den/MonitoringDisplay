@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+
+namespace MonitoringDisplay;
+
+/// <summary>
+/// Settings in <c>%AppData%\MonitoringDisplay\config.json</c>.
+///
+/// There is no settings window yet: the screen is chosen from the tray menu, everything else is
+/// edited in the file. A broken or unknown file gives the defaults instead of a failed start.
+/// </summary>
+public sealed class Config
+{
+    /// <summary>The folder with config.json and the journal; a sandbox run points it elsewhere.</summary>
+    public static string Folder { get; set; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MonitoringDisplay");
+
+    static string FilePath => Path.Combine(Folder, "config.json");
+
+    /// <summary>
+    /// The panel's screen by EDID model; the device name only tells apart two screens of the
+    /// same model (Docs/Решения.md, «Привязка экрана по модели из EDID»).
+    /// </summary>
+    public string ScreenModel { get; set; } = "";
+    public string ScreenDevice { get; set; } = "";
+
+    /// <summary>City for Open-Meteo; empty hides the weather.</summary>
+    public string WeatherCity { get; set; } = "";
+
+    /// <summary>
+    /// Drive letter to AIDA64 temperature sensor, e.g. "C" → "THDD2", for disks the automatic
+    /// matching cannot tell apart: two drives of one model differ only by serial, and Windows
+    /// reports an NVMe serial in a form AIDA64 does not use.
+    /// </summary>
+    public Dictionary<string, string> DiskSensors { get; set; } = new();
+
+    /// <summary>Letters to show, in order; empty shows the fixed drives, at most four.</summary>
+    public List<string> Disks { get; set; } = new();
+
+    /// <summary>Whether the panel is on its screen; switched by the Show/Hide button, outside Apply.</summary>
+    public bool PanelShown { get; set; } = true;
+
+    public bool StartMinimized { get; set; }
+    public bool MinimizeToTray { get; set; } = true;
+
+    /// <summary>
+    /// Mirrors the Run key, read once at start; not stored, since autostart belongs to the
+    /// machine and to one copy of the program (Docs/Интерфейс.md, «Автозапуск»).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Autostart { get; set; }
+
+    // геометрия окна настроек: сохраняется сама, помимо «Применить»
+    public double? WindowLeft { get; set; }
+    public double? WindowTop { get; set; }
+    public double WindowWidth { get; set; } = 1100;
+    public double WindowHeight { get; set; } = 620;
+
+    static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    public Config Clone()
+    {
+        var copy = JsonSerializer.Deserialize<Config>(JsonSerializer.Serialize(this, Json))!;
+        copy.Autostart = Autostart;
+        return copy;
+    }
+
+    public void CopyFrom(Config other)
+    {
+        var copy = other.Clone();
+        foreach (var p in typeof(Config).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+            if (p.CanWrite) p.SetValue(this, p.GetValue(copy));
+    }
+
+    /// <summary>Same user-edited settings; window geometry and the shown state do not count as edits.</summary>
+    public bool SameAs(Config other) => Editable(this) == Editable(other);
+
+    static string Editable(Config c)
+    {
+        var copy = c.Clone();
+        copy.WindowLeft = copy.WindowTop = null;
+        copy.WindowWidth = copy.WindowHeight = 0;
+        copy.PanelShown = false;
+        return JsonSerializer.Serialize(copy) + c.Autostart;
+    }
+
+    public static Config Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+                return JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath)) ?? new Config();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("настройки", "config.json не прочитан, взяты умолчания: " + ex.Message);
+        }
+        return new Config();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
+        }
+        catch (Exception ex)
+        {
+            Log.Write("настройки", "config.json не записан: " + ex.Message);
+        }
+    }
+}
