@@ -14,9 +14,12 @@ namespace MonitoringDisplay;
 public sealed class Tray : IDisposable
 {
     readonly NotifyIcon _icon;
+    readonly ToolStripMenuItem _toggle = new("Скрыть панель");
     readonly ToolStripMenuItem _screens = new("Экран");
     IntPtr _hIcon;
 
+    public event Action? OpenRequested;
+    public event Action? ToggleRequested;
     public event Action<MonitorInfo>? ScreenChosen;
     public event Action? ReloadRequested;
     public event Action? ExitRequested;
@@ -24,18 +27,30 @@ public sealed class Tray : IDisposable
     /// <summary>Supplies the attached screens and the current one when the menu opens.</summary>
     public Func<(IReadOnlyList<MonitorInfo> All, MonitorInfo? Current)>? Screens { get; set; }
 
+    /// <summary>Whether the panel is shown now, for the caption of the toggle.</summary>
+    public Func<bool>? PanelShown { get; set; }
+
     public Tray()
     {
         var menu = new ContextMenuStrip();
+        menu.Items.Add("Открыть", null, (_, _) => OpenRequested?.Invoke());
+        menu.Items.Add(new ToolStripSeparator());
+        _toggle.Click += (_, _) => ToggleRequested?.Invoke();
+        menu.Items.Add(_toggle);
         menu.Items.Add(_screens);
         menu.Items.Add("Перезагрузить панель", null, (_, _) => ReloadRequested?.Invoke());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Выход", null, (_, _) => ExitRequested?.Invoke());
 
         // список экранов известен только в момент открытия: кабель могли переставить
-        menu.Opening += (_, _) => FillScreens();
+        menu.Opening += (_, _) =>
+        {
+            FillScreens();
+            _toggle.Text = PanelShown?.Invoke() == true ? "Скрыть панель" : "Показать панель";
+        };
 
         _icon = new NotifyIcon { Text = "MonitoringDisplay", ContextMenuStrip = menu, Icon = Draw(), Visible = true };
+        _icon.DoubleClick += (_, _) => OpenRequested?.Invoke();
     }
 
     void FillScreens()

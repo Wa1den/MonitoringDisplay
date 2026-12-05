@@ -14,8 +14,13 @@ namespace MonitoringDisplay.Sources;
 /// AIDA64 passes on only the frame rate. The frame time comes from RTSS's own shared memory,
 /// <c>RTSSSharedMemoryV2</c>: an array of entries, one per hooked process. Offsets inside an
 /// entry were checked on RTSS 2.21 (header version 0x00020015, entry 12416 bytes): name at +4,
-/// 260 bytes; time0 +268, time1 +272 (ms), frames +276, last frame time +280 (µs). A Qt window
-/// at 60 fps read 16768 µs there.
+/// 260 bytes; time0 +268, time1 +272 (ms) and frames +276 of the last averaging period.
+///
+/// Those three and the frame time at +280 change once a second, at the end of the period:
+/// polled every millisecond, they gave one frame time per second. Every frame goes into a
+/// ring of 1024 frame times in µs at +924, and the count of frames written so far is at +920;
+/// the newest is at (count − 1) mod 1024. Checked 05.12.2026 on a game at about 100 fps:
+/// 31 frames in 0.3 s, exactly the slots between the two counts changed.
 ///
 /// RTSS hooks every process that draws through Direct3D or OpenGL, browsers and Qt programs
 /// included, so an entry alone does not make a game. A game is the foreground process when its
@@ -29,17 +34,30 @@ public sealed class RtssSource : IDisposable
     readonly Thread _thread;
     volatile bool _stop;
 
+    /// <summary>
+    /// What is kept per application, so Alt+Tab out and back continues the session: start time
+    /// and the frames for 1% low. Forgotten after 10 minutes away, then it counts as a new session.
+    /// </summary>
+    sealed class Session
+    {
+        public DateTime Since;
+        public DateTime LastSeen;
+        public readonly Queue<double> Recent = new();   // кадры, около минуты на 300 fps
+    }
+
+    static readonly TimeSpan SessionKeep = TimeSpan.FromMinutes(10);
+
     // под замком
     string? _game;
-    DateTime _since;
+    Session? _session;
+    readonly Dictionary<string, Session> _sessions = new();
     double _fps;
     readonly List<double> _buckets = new();      // худший кадр за каждые 0,2 с, мс, ещё не отданные
-    readonly Queue<double> _recent = new();      // кадры за последние 60 с, для 1 % low
     DateTime _lastSeen;
 
     public RtssSource()
     {
-        _thread = new Thread(Run) { IsBackground = true, Name = "RTSS", Priority = ThreadPriority.AboveNormal };
+        _thread = new Thread(Run) { IsBackground = true, Name = "RTSS" };
         _thread.Start();
     }
 
@@ -48,45 +66,39 @@ public sealed class RtssSource : IDisposable
     {
         lock (_gate)
         {
-            if (_game == null) { _buckets.Clear(); return null; }
+            if (_game == null || _session == null) { _buckets.Clear(); return null; }
 
             double low = 0;
-            if (_recent.Count > 20)
+            if (_session.Recent.Count > 20)
             {
-                var sorted = _recent.OrderBy(x => x).ToArray();
+                var sorted = _session.Recent.OrderBy(x => x).ToArray();
                 double p99 = sorted[(int)Math.Min(sorted.Length - 1, sorted.Length * 0.99)];
                 low = p99 > 0 ? 1000 / p99 : 0;
             }
             var frames = _buckets.ToArray();
             _buckets.Clear();
-            return (_game, _since, _fps, low, frames);
+            return (_game, _session.Since, _fps, low, frames);
         }
     }
 
+    const int RingSize = 1024;
+    const int RingOffset = 924;
+    const int RingCount = 920;
+
     void Run()
     {
-        bool fast = false;
         try
         {
             while (!_stop)
             {
-                bool gaming = Poll(fast);
-                if (gaming != fast)
-                {
-                    fast = gaming;
-                    // частый опрос нужен только в игре: кадры идут через 4–7 мс
-                    if (fast) Native.timeBeginPeriod(1); else Native.timeEndPeriod(1);
-                }
-                Thread.Sleep(fast ? 1 : 1000);
+                bool gaming = Poll();
+                // в игре 0,2 с: столько стоит точка на графике, а в кольце RTSS кадров на 4 с и больше
+                Thread.Sleep(gaming ? 200 : 1000);
             }
         }
         catch (Exception ex)
         {
             Log.Write("rtss", "опрос остановлен: " + ex);
-        }
-        finally
-        {
-            if (fast) Native.timeEndPeriod(1);
         }
     }
 
@@ -94,18 +106,15 @@ public sealed class RtssSource : IDisposable
     MemoryMappedViewAccessor? _view;
     uint _pid;
     long _entry = -1;
-    uint _lastFrames;
-    DateTime _bucketStart;
-    double _bucketMax;
+    uint _lastCount;
     DateTime _nextForegroundCheck;
 
     /// <summary>One look at RTSS; returns whether a game is being followed.</summary>
-    bool Poll(bool fast)
+    bool Poll()
     {
         var now = DateTime.UtcNow;
 
-        // окно переднего плана проверяется раз в секунду, кадры — на каждом проходе
-        if (!fast || now >= _nextForegroundCheck)
+        if (now >= _nextForegroundCheck)
         {
             _nextForegroundCheck = now.AddSeconds(1);
             FindGame(now);
@@ -118,34 +127,35 @@ public sealed class RtssSource : IDisposable
             return false;
         }
 
-        uint frames = _view.ReadUInt32(_entry + 276);
-        if (frames != _lastFrames)
+        // новые кадры с прошлого прохода, из кольца
+        uint count = _view.ReadUInt32(_entry + RingCount);
+        uint fresh = count - _lastCount;
+        if (count < _lastCount || fresh > RingSize) fresh = Math.Min(count, (uint)RingSize);   // счётчик сброшен или проход опоздал
+        _lastCount = count;
+
+        double worst = 0;
+        var frames = new double[fresh];
+        for (uint i = 0; i < fresh; i++)
         {
-            _lastFrames = frames;
-            double ms = _view.ReadUInt32(_entry + 280) / 1000.0;
-            if (ms > 0 && ms < 1000)
-            {
-                _bucketMax = Math.Max(_bucketMax, ms);
-                lock (_gate)
-                {
-                    _recent.Enqueue(ms);
-                    while (_recent.Count > 20000) _recent.Dequeue();   // около минуты на 300 fps
-                }
-            }
+            uint slot = (count - fresh + i) % RingSize;
+            double ms = _view.ReadUInt32(_entry + RingOffset + slot * 4) / 1000.0;
+            frames[i] = ms;
+            if (ms < 1000) worst = Math.Max(worst, ms);
         }
 
-        if (now - _bucketStart >= TimeSpan.FromMilliseconds(200))
+        uint t0 = _view.ReadUInt32(_entry + 268), t1 = _view.ReadUInt32(_entry + 272);
+        uint periodFrames = _view.ReadUInt32(_entry + 276);
+        lock (_gate)
         {
-            uint t0 = _view.ReadUInt32(_entry + 268), t1 = _view.ReadUInt32(_entry + 272);
-            uint count = _view.ReadUInt32(_entry + 276);
-            lock (_gate)
+            if (t1 > t0) _fps = periodFrames * 1000.0 / (t1 - t0);
+            if (worst > 0) _buckets.Add(worst);
+            if (_buckets.Count > 300) _buckets.RemoveAt(0);
+            if (_session != null)
             {
-                if (t1 > t0) _fps = count * 1000.0 / (t1 - t0);
-                if (_bucketMax > 0) _buckets.Add(_bucketMax);
-                if (_buckets.Count > 300) _buckets.RemoveAt(0);
+                foreach (var ms in frames)
+                    if (ms > 0 && ms < 1000) _session.Recent.Enqueue(ms);
+                while (_session.Recent.Count > 20000) _session.Recent.Dequeue();   // около минуты на 300 fps
             }
-            _bucketStart = now;
-            _bucketMax = 0;
         }
         return true;
     }
@@ -164,7 +174,11 @@ public sealed class RtssSource : IDisposable
 
         if (pid == _pid && _entry >= 0)
         {
-            lock (_gate) _lastSeen = now;
+            lock (_gate)
+            {
+                _lastSeen = now;
+                if (_session != null) _session.LastSeen = now;
+            }
             return;
         }
 
@@ -173,7 +187,7 @@ public sealed class RtssSource : IDisposable
         for (uint i = 0; i < arrSize; i++)
         {
             long at = arrOffset + (long)i * entrySize;
-            if (at + 284 > _view.Capacity) break;
+            if (at + RingOffset + RingSize * 4 > _view.Capacity) break;
             if (_view.ReadUInt32(at) != pid) continue;
             if (_view.ReadUInt32(at + 276) == 0) break;   // RTSS видит процесс, но кадров не считает
 
@@ -184,12 +198,19 @@ public sealed class RtssSource : IDisposable
 
             _pid = pid;
             _entry = at;
-            _lastFrames = _view.ReadUInt32(at + 276);
+            _lastCount = _view.ReadUInt32(at + RingCount);   // кадры до этой минуты уже не новые
             lock (_gate)
             {
-                if (_game != name) { _since = now; _recent.Clear(); _buckets.Clear(); }
+                if (_game != name)
+                {
+                    _buckets.Clear();
+                    if (!_sessions.TryGetValue(name, out var s) || now - s.LastSeen > SessionKeep)
+                        _sessions[name] = s = new Session { Since = now };
+                    _session = s;
+                }
                 _game = name;
                 _lastSeen = now;
+                _session!.LastSeen = now;
             }
             Log.Write("rtss", $"игра: {name} (pid {pid})");
             return;

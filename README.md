@@ -16,15 +16,10 @@ dotnet build MonitoringDisplay.sln -c Release
 dotnet publish src/MonitoringDisplay -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist
 ```
 
-Нужны Windows 11, .NET 9 Desktop Runtime и WebView2 Runtime (в Windows 11 есть). Окна
-настроек пока нет: экран выбирается в меню значка в трее, остальное задаётся в
+Нужны Windows 11, .NET 9 Desktop Runtime и WebView2 Runtime (в Windows 11 есть). В окне
+настроек выбираются экран панели, город для погоды, диски и датчики их температуры; кнопка
+«Показать»/«Скрыть» выводит панель на экран и убирает её. Настройки лежат в
 `%AppData%\MonitoringDisplay\config.json`.
-
-| Поле | Что задаёт |
-| --- | --- |
-| `WeatherCity` | город для погоды с Open-Meteo; пусто — погода не показывается |
-| `Disks` | буквы дисков в нужном порядке; пусто — первые четыре локальных |
-| `DiskSensors` | датчик AIDA64 для буквы, например `"C": "THDD2"`, если автоматическое сопоставление ошиблось |
 
 AIDA64 отдаёт в общую память только отмеченное в Preferences → Hardware Monitoring →
 External Applications, там должна стоять «Enable shared memory» и нужные датчики.

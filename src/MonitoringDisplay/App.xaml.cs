@@ -13,7 +13,8 @@ namespace MonitoringDisplay;
 /// <c>--sandbox &lt;folder&gt;</c> settings and journal in that folder, own mutex, hidden window and
 /// panel.png written every 5 s, so a test run disturbs neither the working copy nor the screen;
 /// <c>--exit-after &lt;s&gt;</c> ends a sandbox run; <c>--panel-dir &lt;folder&gt;</c> reads the page from
-/// disk; <c>--fake-game</c> feeds made-up game data to check the game layout.
+/// disk; <c>--fake-game</c> feeds made-up game data to check the game layout; <c>--page &lt;n&gt;</c>
+/// opens the settings window on that section.
 /// </summary>
 public partial class App : Application
 {
@@ -47,24 +48,38 @@ public partial class App : Application
             int.TryParse(Arg(e.Args, "--exit-after"), out int s) ? s : 0,
             e.Args.Contains("--fake-game"));
 
-        _host = new Host(options);
-        _host.ExitRequested += Quit;
+        // одна живая копия настроек на окно и на панель: правки применяются сразу
+        var config = Config.Load();
+        _host = new Host(options, config);
+        _window = new MainWindow(config, _host, options.Sandbox,
+                                 int.TryParse(Arg(e.Args, "--page"), out int page) ? page : 0,
+                                 RuntimeWatch.HasArg(RuntimeWatch.MinimizedArg));
+        _window.ExitRequested += Quit;
+        _host.ExitRequested += () => _window.CloseForExit();
         _host.Start();
+        _window.Show();
 
         _runtime = new RuntimeWatch();
         _runtime.Replaced += (old, now) =>
         {
             Log.Write("запуск", $"рантайм {old} удалён обновлением, перезапуск на {now}");
-            _host.Dispose();
+            bool hidden = _window.OutOfSight;
+            _window.CloseForExit();
             _single.ReleaseMutex();
             _single.Dispose();
-            string args = string.Join(" ", e.Args.Select(a => a.Contains(' ') ? "\"" + a + "\"" : a));
-            if (RuntimeWatch.Launch(args.Length > 0 ? " " + args : "")) RuntimeWatch.EndNow();
+            var args = e.Args.Where(a => a != RuntimeWatch.MinimizedArg).Select(a => a.Contains(' ') ? "\"" + a + "\"" : a).ToList();
+            if (hidden) args.Add(RuntimeWatch.MinimizedArg);
+            if (RuntimeWatch.Launch(args.Count > 0 ? " " + string.Join(" ", args) : "")) RuntimeWatch.EndNow();
         };
     }
 
+    MainWindow? _window;
+    bool _quitting;
+
     void Quit()
     {
+        if (_quitting) return;
+        _quitting = true;
         _host?.Dispose();
         Shutdown();
     }

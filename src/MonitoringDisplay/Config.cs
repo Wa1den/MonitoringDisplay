@@ -39,7 +39,52 @@ public sealed class Config
     /// <summary>Letters to show, in order; empty shows the fixed drives, at most four.</summary>
     public List<string> Disks { get; set; } = new();
 
+    /// <summary>Whether the panel is on its screen; switched by the Show/Hide button, outside Apply.</summary>
+    public bool PanelShown { get; set; } = true;
+
+    public bool StartMinimized { get; set; }
+    public bool MinimizeToTray { get; set; } = true;
+
+    /// <summary>
+    /// Mirrors the Run key, read once at start; not stored, since autostart belongs to the
+    /// machine and to one copy of the program (Docs/Интерфейс.md, «Автозапуск»).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Autostart { get; set; }
+
+    // геометрия окна настроек: сохраняется сама, помимо «Применить»
+    public double? WindowLeft { get; set; }
+    public double? WindowTop { get; set; }
+    public double WindowWidth { get; set; } = 1100;
+    public double WindowHeight { get; set; } = 620;
+
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    public Config Clone()
+    {
+        var copy = JsonSerializer.Deserialize<Config>(JsonSerializer.Serialize(this, Json))!;
+        copy.Autostart = Autostart;
+        return copy;
+    }
+
+    public void CopyFrom(Config other)
+    {
+        var copy = other.Clone();
+        foreach (var p in typeof(Config).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+            if (p.CanWrite) p.SetValue(this, p.GetValue(copy));
+    }
+
+    /// <summary>Same user-edited settings; window geometry and the shown state do not count as edits.</summary>
+    public bool SameAs(Config other) => Editable(this) == Editable(other);
+
+    static string Editable(Config c)
+    {
+        var copy = c.Clone();
+        copy.WindowLeft = copy.WindowTop = null;
+        copy.WindowWidth = copy.WindowHeight = 0;
+        copy.PanelShown = false;
+        return JsonSerializer.Serialize(copy) + c.Autostart;
+    }
 
     public static Config Load()
     {

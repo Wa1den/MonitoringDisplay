@@ -57,12 +57,15 @@ public sealed class DiskSource
         _logged = false;
     }
 
+    /// <summary>Matches the sensors again on the next read: an override in the settings changed.</summary>
+    public void Rematch() => _logged = false;
+
     public List<Disk> Read(AidaSource aida)
     {
         if (_sensors.Count == 0 || !_logged) _sensors = MatchSensors(aida);
 
         var letters = _config.Disks.Count > 0
-            ? _config.Disks.Select(l => l.Trim().TrimEnd(':').ToUpperInvariant()).ToList()
+            ? _config.Disks.Select(l => l.Trim().TrimEnd(':').ToUpperInvariant()).Take(4).ToList()
             : DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed).Select(d => d.Name[..1].ToUpperInvariant()).Take(4).ToList();
 
         var list = new List<Disk>();

@@ -38,6 +38,9 @@ public sealed class WeatherSource
     readonly string _city;
     (double Lat, double Lon)? _coords;
 
+    /// <summary>The place Open-Meteo found for the city, to check it found the right one.</summary>
+    public string? ResolvedName { get; private set; }
+
     public WeatherSource(string city) => _city = city;
 
     public async Task<Weather> FetchAsync(CancellationToken token)
@@ -68,6 +71,8 @@ public sealed class WeatherSource
             throw new InvalidOperationException("город не найден: " + _city);
 
         var top = results[0];
+        string country = top.TryGetProperty("country", out var c) ? ", " + c.GetString() : "";
+        ResolvedName = top.GetProperty("name").GetString() + country;
         Log.Write("погода", $"{_city}: {top.GetProperty("name").GetString()}, {top.GetProperty("latitude").GetDouble()}, {top.GetProperty("longitude").GetDouble()}");
         return (top.GetProperty("latitude").GetDouble(), top.GetProperty("longitude").GetDouble());
     }

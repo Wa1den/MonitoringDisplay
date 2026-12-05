@@ -33,12 +33,14 @@ public sealed class Host : IDisposable
     readonly RtssSource _rtss = new();
     readonly DiskSource _disks;
     readonly PanelWindow _window;
-    readonly Tray _tray;
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly CancellationTokenSource _cancel = new();
+    CancellationTokenSource? _weatherCancel;
 
     readonly Dictionary<string, Queue<double?>> _history = Charted.ToDictionary(k => k, _ => new Queue<double?>());
-    readonly Queue<double> _frames = new();
+    // время кадра по приложению: после Alt+Tab график продолжается, на месте паузы — разрыв (null)
+    readonly Dictionary<string, Queue<double?>> _frames = new();
+    string? _lastGame;
     List<Disk> _diskList = new();
     DateTime _nextDisks;
     Weather? _weather;
@@ -47,29 +49,50 @@ public sealed class Host : IDisposable
     DateTime _started = DateTime.Now;
     readonly Random _rnd = new();
 
+    /// <summary>A sandbox run that has finished its time.</summary>
     public event Action? ExitRequested;
 
-    public Host(RunOptions options)
+    /// <summary>
+    /// The first start found a screen by itself; the window writes it into both copies of the
+    /// settings, so moving a cable later does not pick another one.
+    /// </summary>
+    public event Action<MonitorInfo>? ScreenRemembered;
+
+    // ---- для окна настроек ----
+
+    /// <summary>The screen the settings point at, attached or not shown.</summary>
+    public MonitorInfo? Screen => _screen;
+    public bool PanelOnScreen => _screen != null && _config.PanelShown;
+    public int AidaCount => _aida.Values.Count;
+    public string? GameName { get; private set; }
+    public string WeatherStatus { get; private set; } = "";
+
+    /// <summary>AIDA64 disk temperature sensors: id and label, for the drive page.</summary>
+    public IReadOnlyList<(string Id, string Label)> DiskSensorChoices() =>
+        _aida.Values.Where(kv => System.Text.RegularExpressions.Regex.IsMatch(kv.Key, @"^THDD\d+$"))
+             .OrderBy(kv => int.Parse(kv.Key[4..]))
+             .Select(kv => (kv.Key, kv.Value.Label)).ToList();
+
+    /// <summary>The sensor each drive letter got, after the automatic matching and the overrides.</summary>
+    public IReadOnlyList<Disk> DiskList => _diskList;
+
+    /// <summary>Re-reads drives on the next tick: the set of letters or the sensors changed.</summary>
+    public void RefreshDisks()
+    {
+        _disks.Rematch();
+        _nextDisks = DateTime.MinValue;
+    }
+
+    public void ReloadPage() => _window.Reload();
+
+    public Host(RunOptions options, Config config)
     {
         _options = options;
-        _config = Config.Load();
+        _config = config;
         _disks = new DiskSource(_config);
 
         _window = new PanelWindow(options.Sandbox, options.PanelDir);
         _window.Message += OnPageMessage;
-
-        _tray = new Tray();
-        _tray.Screens = () => (Native.Monitors(), _screen);
-        _tray.ScreenChosen += m =>
-        {
-            _config.ScreenModel = m.Model;
-            _config.ScreenDevice = m.DeviceName;
-            _config.Save();
-            Log.Write("экран", "выбран " + m.DisplayName);
-            ApplyScreen();
-        };
-        _tray.ReloadRequested += () => _window.Reload();
-        _tray.ExitRequested += () => ExitRequested?.Invoke();
 
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaysChanged;
     }
@@ -89,8 +112,20 @@ public sealed class Host : IDisposable
         _timer.Tick += (_, _) => Tick();
         _timer.Start();
 
-        if (_config.WeatherCity.Length > 0) _ = WeatherLoop(_cancel.Token);
+        RestartWeather();
         if (_options.Sandbox) _ = SandboxLoop(_cancel.Token);
+    }
+
+    /// <summary>Starts the weather anew for the city in the settings; an empty city hides it.</summary>
+    public void RestartWeather()
+    {
+        _weatherCancel?.Cancel();
+        _weather = null;
+        WeatherStatus = _config.WeatherCity.Length == 0 ? "город не задан" : "запрос…";
+        if (_config.WeatherCity.Length == 0) return;
+
+        _weatherCancel = CancellationTokenSource.CreateLinkedTokenSource(_cancel.Token);
+        _ = WeatherLoop(_config.WeatherCity, _weatherCancel.Token);
     }
 
     void OnDisplaysChanged(object? sender, EventArgs e) =>
@@ -100,21 +135,20 @@ public sealed class Host : IDisposable
             ApplyScreen();
         });
 
-    void ApplyScreen()
+    /// <summary>Finds the screen from the settings and puts the panel there, or hides it.</summary>
+    public void ApplyScreen()
     {
         var monitors = Native.Monitors();
-        _screen = Native.FindScreen(monitors, _config.ScreenModel, _config.ScreenDevice);
+        var found = Native.FindScreen(monitors, _config.ScreenModel, _config.ScreenDevice);
 
         // первый запуск: найденный экран записывается сразу, чтобы перестановка кабеля его не сменила
-        if (_screen != null && _config.ScreenModel.Length == 0 && _config.ScreenDevice.Length == 0 && !_options.Sandbox)
-        {
-            _config.ScreenModel = _screen.Model;
-            _config.ScreenDevice = _screen.DeviceName;
-            _config.Save();
-        }
+        if (found != null && _config.ScreenModel.Length == 0 && _config.ScreenDevice.Length == 0)
+            ScreenRemembered?.Invoke(found);
 
-        Log.Write("экран", _screen != null ? "панель на " + _screen.DisplayName : "сохранённого экрана нет среди подключённых, панель скрыта");
-        _window.MoveTo(_screen);
+        if (found?.DeviceName != _screen?.DeviceName || found?.Model != _screen?.Model)
+            Log.Write("экран", found != null ? "панель на " + found.DisplayName : "сохранённого экрана нет среди подключённых, панель скрыта");
+        _screen = found;
+        _window.MoveTo(_config.PanelShown ? _screen : null);
     }
 
     void OnPageMessage(string text)
@@ -125,7 +159,6 @@ public sealed class Host : IDisposable
         var snapshot = new Dictionary<string, object?>
         {
             ["hist"] = _history.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray()),
-            ["ft"] = _frames.ToArray(),
         };
         _window.Post(JsonSerializer.Serialize(snapshot));
         Tick();
@@ -179,10 +212,15 @@ public sealed class Host : IDisposable
         s["bats"] = null;
 
         var game = _options.FakeGame ? FakeGame() : _rtss.Take();
-        double[] newFrames = Array.Empty<double>();
+        double?[] frames = Array.Empty<double?>();
         if (game is { } g)
         {
-            newFrames = g.FrameTimes;
+            if (!_frames.TryGetValue(g.Name, out var q)) _frames[g.Name] = q = new Queue<double?>();
+            if (_lastGame != g.Name && q.Count > 0) q.Enqueue(null);
+            foreach (var f in g.FrameTimes) q.Enqueue(f);
+            while (q.Count > FrameHistoryLength) q.Dequeue();
+            frames = q.ToArray();
+
             s["game"] = new
             {
                 name = g.Name,
@@ -196,8 +234,9 @@ public sealed class Host : IDisposable
         else
         {
             s["game"] = null;
-            _frames.Clear();
         }
+        _lastGame = game?.Name;
+        GameName = game?.Name;
         s["scene"] = game != null ? "game" : "idle";
 
         var add = new Dictionary<string, double?>();
@@ -209,13 +248,7 @@ public sealed class Host : IDisposable
             while (q.Count > HistoryLength) q.Dequeue();
             add[key] = v;
         }
-        foreach (var f in newFrames)
-        {
-            _frames.Enqueue(f);
-            while (_frames.Count > FrameHistoryLength) _frames.Dequeue();
-        }
-
-        _window.Post(JsonSerializer.Serialize(new Dictionary<string, object?> { ["s"] = s, ["add"] = add, ["ft"] = newFrames }));
+        _window.Post(JsonSerializer.Serialize(new Dictionary<string, object?> { ["s"] = s, ["add"] = add, ["ft"] = frames }));
     }
 
     (string Name, DateTime Since, double Fps, double Low1, double[] FrameTimes)? FakeGame()
@@ -230,15 +263,18 @@ public sealed class Host : IDisposable
         return ("demo", _started.ToUniversalTime(), fps, fps * .74, frames);
     }
 
-    async Task WeatherLoop(CancellationToken token)
+    async Task WeatherLoop(string city, CancellationToken token)
     {
-        var source = new WeatherSource(_config.WeatherCity);
+        var source = new WeatherSource(city);
         while (!token.IsCancellationRequested)
         {
             var wait = TimeSpan.FromMinutes(10);
             try
             {
-                _weather = await source.FetchAsync(token);
+                var w = await source.FetchAsync(token);
+                if (token.IsCancellationRequested) return;
+                _weather = w;
+                WeatherStatus = $"{source.ResolvedName}: {w.Temp:0}°, {w.Text}, {DateTime.Now:HH:mm}";
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
@@ -247,6 +283,7 @@ public sealed class Host : IDisposable
             catch (Exception ex)
             {
                 Log.Write("погода", ex.Message);
+                WeatherStatus = ex.Message;
                 wait = TimeSpan.FromMinutes(2);
             }
             try { await Task.Delay(wait, token); } catch (OperationCanceledException) { return; }
@@ -273,7 +310,6 @@ public sealed class Host : IDisposable
         _cancel.Cancel();
         _timer.Stop();
         _rtss.Dispose();
-        _tray.Dispose();
         _window.Close();
     }
 }

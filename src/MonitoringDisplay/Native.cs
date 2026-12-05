@@ -207,10 +207,4 @@ public static class Native
         int on = 1;
         DwmSetWindowAttribute(hwnd, 13 /* DWMWA_CLOAK */, ref on, sizeof(int));
     }
-
-    [DllImport("winmm.dll")]
-    public static extern uint timeBeginPeriod(uint ms);
-
-    [DllImport("winmm.dll")]
-    public static extern uint timeEndPeriod(uint ms);
 }

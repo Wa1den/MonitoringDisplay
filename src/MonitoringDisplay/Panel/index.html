@@ -126,9 +126,9 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 /* игра */
 .game{display:grid;grid-template-columns:auto 1fr;gap:0 60px;flex:1;min-height:0;margin-top:4px}
 .fpsBig{display:flex;flex-direction:column;justify-content:center}
-.fpsBig b{font-size:260px;font-weight:200;line-height:.8}
+.fpsBig b{font-size:260px;font-weight:200;line-height:.8;display:inline-block;width:3ch}
 .fpsBig span{font-size:48px;font-weight:700;letter-spacing:.1em;color:var(--t2);margin-top:24px}
-.game .stats{grid-template-columns:repeat(5,auto);justify-content:space-between}
+.game .stats{grid-template-columns:repeat(5,1fr)}
 .game .v{font-size:72px}
 
 /* компактные CPU / GPU в игре */
@@ -460,10 +460,10 @@ function tickClock(){
 }
 
 function onMessage(m){
-  if (m.hist){ H = m.hist; FT = m.ft || []; return; }
+  if (m.hist){ H = m.hist; return; }
   if (m.s) S = m.s;
   if (m.add) for (const k in m.add){ (H[k] = H[k] || []).push(m.add[k]); if (H[k].length > N) H[k].splice(0, H[k].length - N); }
-  if (m.ft && m.ft.length){ FT.push(...m.ft); if (FT.length > NFT) FT.splice(0, FT.length - NFT); }
+  if (m.ft) FT = m.ft;
   if (!S.game) FT = [];
   layout(S.scene || 'idle');
   renderHeader();
