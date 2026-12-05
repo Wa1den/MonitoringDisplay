@@ -119,11 +119,28 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .ses span{overflow:hidden;text-overflow:ellipsis}
 .ses i{width:18px;height:18px;border-radius:50%}
 .ses .s{color:var(--t3);font-size:36px}
-.ses.run i{background:var(--t1);animation:pulse 1.6s infinite}
-.ses.ask i{background:var(--warn)}
-.ses.ask .s{color:var(--warn)}
-.ses.idle i{border:3px solid var(--t3)}
-.ses.idle .s{color:var(--t3)}
+/* статус сессии Claude: работает — зелёный, ждёт ответа — жёлтый, свободна — серый; имя остаётся белым */
+:root{--s-run:#3dbb5d;--s-ask:#fab219;--s-idle:#8b8a85}
+.ses.run i{background:var(--s-run);animation:pulse 1.6s infinite}
+.ses.run .s{color:var(--s-run)}
+.ses.ask i{background:var(--s-ask)}
+.ses.ask .s{color:var(--s-ask)}
+.ses.idle i{border:3px solid var(--s-idle)}
+.ses.idle .s{color:var(--s-idle)}
+
+/* крупная карточка Claude: кольцо 5-часового лимита и длинный список сессий */
+.cw{display:grid;grid-template-columns:250px 1fr;gap:0 32px;flex:1;min-height:0;margin-top:4px}
+.cwl{display:flex;flex-direction:column;align-items:center}
+.cw .gauge{width:250px;height:250px}
+.cw .gv .n{font-size:96px}
+.cw .gv .n small{font-size:40px;color:var(--t2);vertical-align:top;line-height:1.5}
+.cw .gv .rs{position:absolute;left:0;right:0;text-align:center;top:calc(50% + 52px);font-size:28px;color:var(--t3)}
+.cwk{font-size:36px;color:var(--t2);margin-top:-8px;white-space:nowrap;line-height:1.2}
+.cwk.cwt{margin-top:0;font-size:30px;color:var(--t3)}
+.cwk b{color:var(--t1);font-weight:400}
+.cw .sess{margin-top:0;align-self:start}
+.cw .ses{height:60px;font-size:36px;gap:12px}
+.cw .ses .s{font-size:30px}
 @keyframes pulse{50%{opacity:.25}}
 
 /* игра */
@@ -302,6 +319,20 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
     <div class="sess sessions"></div>
   </section>
 
+  <section class="card" data-w="claudeWide">
+    <div class="hd"><span class="lbl" style="--c:var(--ai)">Claude</span><span class="r claudeCount"></span></div>
+    <div class="cw">
+      <div class="cwl">
+        <div class="gauge" data-gauge="claude.h5" data-min="0" data-max="100" data-warn="90" data-stroke="13" style="--c:var(--ai)">
+          <div class="gv"><div class="n"><span data-v="claude.h5"></span><small>%</small></div><div class="rs h5time"></div></div>
+        </div>
+        <div class="cwk">week <b data-v="claude.wk"></b><b>%</b></div>
+        <div class="cwk cwt wkresetShort"></div>
+      </div>
+      <div class="sess sessions" data-rows="5" data-time></div>
+    </div>
+  </section>
+
   <section class="card" data-w="player">
     <div class="pl">
       <div class="cover"><img class="coverImg" alt=""></div>
@@ -380,15 +411,28 @@ document.querySelectorAll('#pool [data-gauge]').forEach(g => {
   g.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 200 200"><circle class="tr" ${c} stroke-dasharray="${ARC} ${C}"/><circle class="val" ${c} stroke-dasharray="0 ${C}"/></svg>`);
 });
 
-/// Средние по группам из b точек, считая от конца: последняя группа всегда полная и стоит у
-/// правого края. Пропуск остаётся пропуском, только если в группе нет ни одного значения.
-function bucketize(data, b){
-  if (b <= 1) return data;
+/// Точки графика как [место, значение], место — в исходных точках окна из n, правый край n − 1.
+///
+/// При b > 1 точки усредняются группами по b, и группа задаётся абсолютным номером точки
+/// (end — сколько точек записано всего): floor(номер / b). Так группа не меняет состав, пока окно
+/// едет, и уже нарисованная точка сохраняет значение; меняется только последняя, неполная
+/// группа. Группы, отсчитанные от конца окна, каждую секунду сдвигались на одну точку, и вся
+/// линия перестраивалась. Место группы — среднее место её точек, поэтому линия ровно уезжает
+/// влево. Пропуск остаётся пропуском, только если в группе нет ни одного значения.
+function bucketize(data, b, end, n){
+  const off = n - data.length;
+  if (b <= 1 || end == null) return data.map((v, i) => [i + off, v]);
+  const first = end - data.length;   // абсолютный номер первой точки массива
   const out = [];
-  for (let end = data.length; end > 0; end -= b){
-    const part = data.slice(Math.max(0, end - b), end).filter(v => v != null);
-    out.unshift(part.length ? part.reduce((a, c) => a + c, 0) / part.length : null);
-  }
+  let key = null, pos = 0, cnt = 0, sum = 0, vals = 0;
+  const push = () => { if (cnt) out.push([pos / cnt, vals ? sum / vals : null]); };
+  data.forEach((v, i) => {
+    const k = Math.floor((first + i) / b);
+    if (k !== key){ push(); key = k; pos = cnt = sum = vals = 0; }
+    pos += i + off; cnt++;
+    if (v != null){ sum += v; vals++; }
+  });
+  push();
   return out;
 }
 
@@ -412,13 +456,13 @@ const POINTS = {ft: NFT, fpsh: 300};
 /// цвета рядов (по умолчанию --c), data-max="auto" — масштаб по данным не ниже data-floor,
 /// data-noy — без подписей вертикальной оси: линия идёт на всю ширину карточки,
 /// data-smooth — сколько точек усредняется в одну, и линия тогда плавная.
-function drawChart(el, raw){
+function drawChart(el, raw, end){
   const W = el.clientWidth, Ht = el.clientHeight;
   if (W < 20 || Ht < 20) return;
   const b = +el.dataset.smooth || 1, smooth = b > 1;
-  const series = raw.map(d => bucketize(d, b));
-  const n = Math.ceil((POINTS[el.dataset.chart.split(',')[0]] || N) / b), xl = el.dataset.xl ?? '−10 min', noy = 'noy' in el.dataset;
-  const all = series.flat().filter(v => v != null);
+  const n = POINTS[el.dataset.chart.split(',')[0]] || N, xl = el.dataset.xl ?? '−10 min', noy = 'noy' in el.dataset;
+  const series = raw.map(d => bucketize(d, b, end, n));
+  const all = series.flat().map(p => p[1]).filter(v => v != null);
   const min = +el.dataset.min;
   const max = el.dataset.max === 'auto' ? Math.max(+el.dataset.floor || 1, ...all) * 1.1 : +el.dataset.max;
   const lines = el.dataset.grid === 'auto' ? [min, max] : el.dataset.grid.split(',').map(Number), unit = el.dataset.unit || '';
@@ -444,7 +488,7 @@ function drawChart(el, raw){
 
   // пропуски (нет данных, пауза игры) рвут линию, а не тянут её к нулю
   series.forEach((data, k) => {
-    const color = colors[k] || colors[0], off = n - data.length;
+    const color = colors[k] || colors[0];
     let seg = [];
     const flush = () => {
       if (seg.length > 1){
@@ -455,7 +499,7 @@ function drawChart(el, raw){
       }
       seg = [];
     };
-    data.forEach((v, i) => { if (v == null) flush(); else seg.push([i + off, v]); });
+    data.forEach(([pos, v]) => { if (v == null) flush(); else seg.push([pos, v]); });
     flush();
   });
 
@@ -529,14 +573,23 @@ function renderCards(){
   const noLimits = c.h5 == null && c.wk == null;
   setText('.h5reset', noLimits ? 'no limits' : 'resets ' + (c.h5reset || '—'));
   setText('.wkreset', noLimits ? '' : 'resets ' + (c.wkreset || '—'));
+  setText('.wkresetShort', c.wkreset || '');
+  setText('.h5time', noLimits ? 'no limits' : (c.h5reset || ''));
   const esc = t => String(t).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
-  const sessions = (c.sessions || []).map(x => {
-    const cls = x.state === 'busy' ? 'run' : x.state === 'idle' ? 'idle' : 'ask';
-    const what = cls === 'run' ? 'working' : cls === 'ask' ? 'waiting' : 'idle';
-    return `<div class="ses ${cls}"><i></i><span>${esc(x.name)}</span><span class="s">${what}</span></div>`;
-  }).join('') || '<div class="ses idle"><i></i><span>no sessions</span><span class="s"></span></div>';
-  all('.sessions').forEach(e => e.innerHTML = sessions);
-  setText('.claudeCount', c.count > 2 ? c.count + ' sessions' : '');
+  const ago = m => m < 1 ? 'now' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h';
+
+  // у каждой карточки своё число строк: в малой две, в крупной пять и время в статусе
+  all('.sessions').forEach(e => {
+    const rows = +e.dataset.rows || 2, withTime = 'time' in e.dataset;
+    const list = (c.sessions || []).slice(0, rows);
+    e.innerHTML = list.map(x => {
+      const cls = x.state === 'busy' ? 'run' : x.state === 'idle' ? 'idle' : 'ask';
+      const what = (cls === 'run' ? 'working' : cls === 'ask' ? 'waiting' : 'idle') + (withTime ? ' · ' + ago(x.min) : '');
+      return `<div class="ses ${cls}"><i></i><span>${esc(x.name)}</span><span class="s">${what}</span></div>`;
+    }).join('') || '<div class="ses idle"><i></i><span>no sessions</span><span class="s"></span></div>';
+    const count = e.closest('.card').querySelector('.claudeCount');
+    if (count) count.textContent = c.count > rows ? c.count + ' sessions' : '';
+  });
 
   renderPlayer();
 
@@ -551,7 +604,12 @@ function renderCards(){
   setText('.gameName', g ? g.name : (PREVIEW ? 'no game' : ''));
   setText('.gameTime', g ? g.min + ' min' : '');
 
-  all('[data-chart]').forEach(el => drawChart(el, el.dataset.chart.split(',').map(k => k === 'ft' || k === 'fpsh' ? (S[k] || []) : (H[k] || []))));
+  // конец окна в абсолютных номерах: у FPS игры свой счётчик, у остальных графиков общий
+  all('[data-chart]').forEach(el => {
+    const keys = el.dataset.chart.split(',');
+    const end = keys[0] === 'fpsh' ? S.fpsq : keys[0] === 'ft' ? null : S.q;
+    drawChart(el, keys.map(k => k === 'ft' || k === 'fpsh' ? (S[k] || []) : (H[k] || [])), end);
+  });
 }
 
 const clock = s => s > 0 ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '';
@@ -582,6 +640,7 @@ function plan(){
     const useTrigger = slot.t && (active[slot.t] || (PREVIEW && P.force));
     let id = useTrigger ? slot.t : slot.m;
     if ((id === 'cpu' || id === 'gpu') && span === 2) id += 'Mini';
+    if (id === 'claude' && span === 3) id = 'claudeWide';
     return {id, span, trigger: useTrigger};
   });
   return {screen, slots, sel: PREVIEW ? P.sel : -1, W};

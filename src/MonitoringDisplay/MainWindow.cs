@@ -448,7 +448,7 @@ public sealed partial class MainWindow : Window
             var slot = slots[i];
             bool open = i == _selected;
 
-            string Name(string id) => Layouts.Find(id)!.Title + (kind == SlotKind.Small && id is "cpu" or "gpu" ? ", компактный" : "");
+            string Name(string id) => Layouts.Find(id)!.Title + (kind == SlotKind.Small && id is "cpu" or "gpu" ? ", компактный" : kind == SlotKind.Wide && id == "claude" ? ", крупный" : "");
             string summary = Name(slot.Main) + (slot.Trigger.Length > 0 ? " · по условию " + Layouts.Find(slot.Trigger)!.Title : "");
 
             var head = new DockPanel { Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand };

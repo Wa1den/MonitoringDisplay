@@ -51,6 +51,15 @@ public sealed class Host : IDisposable
     // время кадра по приложению: после Alt+Tab график продолжается, на месте паузы — разрыв (null)
     readonly Dictionary<string, Queue<double?>> _frames = new();
     readonly Dictionary<string, Queue<double?>> _fpsHistory = new();
+    readonly Dictionary<string, long> _fpsCount = new();   // сколько точек FPS игры записано всего
+
+    /// <summary>
+    /// How many chart points have been recorded since start. The page groups points for smoothing
+    /// by this absolute number, so a group keeps its members as the window slides and a point
+    /// once drawn keeps its value; grouped from the end of the window instead, every group
+    /// changed members each second and the whole line reshaped (the user's report of 05.12.2026).
+    /// </summary>
+    long _samples;
     string? _lastGame;
     List<Disk> _diskList = new();
     DateTime _nextDisks;
@@ -346,7 +355,7 @@ public sealed class Host : IDisposable
             wk = _claude.Week?.Percent,
             h5reset = ResetText(_claude.FiveHour),
             wkreset = ResetText(_claude.Week),
-            sessions = _claude.Sessions.Take(2).Select(x => new { name = x.Name, state = x.State, min = (int)(DateTime.UtcNow - x.Since).TotalMinutes }).ToArray(),
+            sessions = _claude.Sessions.Take(5).Select(x => new { name = x.Name, state = x.State, min = (int)(DateTime.UtcNow - x.Since).TotalMinutes }).ToArray(),
             count = _claude.Sessions.Count
         };
         // заряд от HeadsetSwitch и MouseKeep; устройство без данных — прочерк в шапке
@@ -379,8 +388,14 @@ public sealed class Host : IDisposable
             frames = q.ToArray();
 
             if (!_fpsHistory.TryGetValue(g.Name, out var fq)) _fpsHistory[g.Name] = fq = new Queue<double?>();
-            if (_lastGame != g.Name && fq.Count > 0) fq.Enqueue(null);
+            if (_lastGame != g.Name && fq.Count > 0)
+            {
+                fq.Enqueue(null);   // разрыв тоже точка: счётчик идёт вместе с очередью
+                _fpsCount[g.Name] = _fpsCount.GetValueOrDefault(g.Name) + 1;
+            }
             fq.Enqueue(g.Fps);
+            _fpsCount[g.Name] = _fpsCount.GetValueOrDefault(g.Name) + 1;
+            s["fpsq"] = _fpsCount[g.Name];
             while (fq.Count > FpsHistoryLength) fq.Dequeue();
             fpsHistory = fq.ToArray();
 
@@ -414,6 +429,7 @@ public sealed class Host : IDisposable
         // время кадра уходит целиком: оно своё у каждого приложения
         s["ft"] = frames;
         s["fpsh"] = fpsHistory;
+        s["q"] = ++_samples;
         _last = s;
         var extra = new Dictionary<string, object?> { ["add"] = add };
         foreach (var v in _views) Send(v, s, extra);
