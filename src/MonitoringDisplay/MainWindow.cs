@@ -30,8 +30,11 @@ public sealed partial class MainWindow : Window
     const double CardGutter = 14;   // полоса прокрутки Fluent ложится поверх содержимого
 
     const int LayoutSection = 0;
-    static readonly string[] Sections = { "Раскладка", "Экран", "Погода", "Диски", "Общее" };
-    static readonly string[] Glyphs = { "", "", "", "", "" };
+    // раздел на каждый виджет панели, между общими «Раскладка», «Экран» и «Общее»
+    static readonly string[] Sections =
+        { "Раскладка", "Экран", "CPU", "GPU", "Игра", "Память", "Диски", "Сеть", "Плеер", "Claude", "Погода", "Общее" };
+    static readonly string[] Glyphs =
+        { "", "", "", "", "", "", "", "", "", "", "", "" };
 
     readonly Config _settings;
     Config _saved;
@@ -368,12 +371,20 @@ public sealed partial class MainWindow : Window
         _rebuildingUi = true;
         _weatherNow = null;
         _stateScreen = null;
+        _statePanel = null;
         _pageHost.Content = index switch
         {
             0 => LayoutPage(),
             1 => ScreenPage(),
-            2 => WeatherPage(),
-            3 => DisksPage(),
+            2 => TemperatureWidgetPage("cpu", "CPU"),
+            3 => TemperatureWidgetPage("gpu", "GPU"),
+            4 => GamePage(),
+            5 => ColorOnlyPage("mem", "Память", "Цвет полосы ОЗУ и метки карточки. Полоса видеопамяти берёт цвет GPU."),
+            6 => DisksPage(),
+            7 => NetPage(),
+            8 => PlayerPage(),
+            9 => ColorOnlyPage("claude", "Claude", "Источника данных Claude пока нет: карточка показывает заготовку без значений."),
+            10 => WeatherPage(),
             _ => GeneralPage()
         };
         if (!was) Done();
@@ -587,7 +598,7 @@ public sealed partial class MainWindow : Window
         _saved.Save();
         _host.ApplyScreen();
         Log.Write("экран", "выбран из меню значка: " + m.DisplayName);
-        if (_page == 1) ShowPage(1);
+        if (_page == 1) ShowPage(1);   // раздел «Экран»
         RefreshState();
     }
 
@@ -609,6 +620,112 @@ public sealed partial class MainWindow : Window
         }
         if (_weatherNow != null) _weatherNow.Text = _host.WeatherStatus;
     }
+
+    // ---- разделы виджетов -------------------------------------------------
+
+    /// <summary>A widget setting changed: the panel and the canvas redraw at once, Apply saves it.</summary>
+    void WidgetEdited()
+    {
+        _host.LayoutChanged();
+        Touch();
+    }
+
+    /// <summary>
+    /// The accent colour of a widget, chosen from the palette, with a swatch beside each name:
+    /// a colour named in words only is a guess.
+    /// </summary>
+    UIElement ColorPicker(string id, string? help = null)
+    {
+        string current = WidgetOptions.Color(_settings, id);
+        var box = new ComboBox { Margin = new Thickness(0, 2, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Left };
+        int selected = -1;
+        foreach (var (name, hex) in WidgetOptions.Palette)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(new Border
+            {
+                Width = 14, Height = 14, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 10, 0),
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            row.Children.Add(new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center });
+            box.Items.Add(row);
+            if (string.Equals(hex, current, StringComparison.OrdinalIgnoreCase)) selected = box.Items.Count - 1;
+        }
+        box.SelectedIndex = selected;
+
+        int shown = selected;
+        box.SelectionChanged += (_, _) =>
+        {
+            if (_rebuildingUi || box.SelectedIndex < 0 || box.SelectedIndex == shown) return;
+            shown = box.SelectedIndex;
+            WidgetOptions.Edit(_settings, id).Color = WidgetOptions.Palette[box.SelectedIndex].Hex;
+            WidgetEdited();
+        };
+        return Ui.Labeled("Цвет", box, help ?? "Цвет метки, кольца, полос и графика карточки. Текст на панели остаётся белым.");
+    }
+
+    UIElement ColorOnlyPage(string id, string title, string note) =>
+        Scroll(Stack(Card(Ui.Header(title), ColorPicker(id), Ui.Note(note))));
+
+    /// <summary>CPU and GPU: colour, what the chart shows, and the temperature at which the ring turns yellow.</summary>
+    UIElement TemperatureWidgetPage(string id, string title)
+    {
+        var charts = new[] { "load", "temp" };
+        return Scroll(Stack(Card(
+            Ui.Header(title),
+            ColorPicker(id),
+            Ui.Combo("График в большой карточке", charts, WidgetOptions.Chart(_settings, id),
+                     c => c == "temp" ? "Температура" : "Загрузка", c =>
+            {
+                if (_rebuildingUi) return;
+                WidgetOptions.Edit(_settings, id).Chart = c;
+                WidgetEdited();
+            }, "Компактная карточка на игровом экране всегда показывает температуру."),
+            Ui.Slider("Порог «горячо»", WidgetOptions.Warn(_settings, id), 60, 100, 1, v =>
+            {
+                if (_rebuildingUi) return;
+                WidgetOptions.Edit(_settings, id).Warn = v;
+                WidgetEdited();
+            }, " °C", "С этой температуры кольцо становится жёлтым. Цифры остаются белыми: красный и жёлтый текст на тёмном фоне читается хуже."))));
+    }
+
+    UIElement GamePage() => Scroll(Stack(Card(
+        Ui.Header("Игра"),
+        ColorPicker("fps", "Цвет графика времени кадра."),
+        Ui.Slider("Верх шкалы времени кадра", WidgetOptions.FrameMax(_settings), 20, 100, 5, v =>
+        {
+            if (_rebuildingUi) return;
+            WidgetOptions.Edit(_settings, "fps").FrameMax = v;
+            WidgetEdited();
+        }, " мс", "Кадры дольше этого значения упираются в верх графика. При 40 мс видны фризы до 25 кадров в секунду; на слабой игре шкалу стоит поднять."))));
+
+    UIElement NetPage() => Scroll(Stack(Card(
+        Ui.Header("Сеть"),
+        ColorPicker("net", "Цвет приёма на графике и метки карточки. Отдача рисуется серым."),
+        Ui.Text("Адрес для пинга", _settings.PingHost, v =>
+        {
+            if (_rebuildingUi) return;
+            _settings.PingHost = v.Trim();
+            Touch();
+        }, "Пинг до этого адреса раз в 2 секунды показывается в заголовке карточки. Пустое поле выключает пинг: это пакеты, уходящие с машины, и без спроса они не отправляются. Подойдёт адрес роутера или, например, 1.1.1.1."),
+        Ui.Slider("Порог трафика для условия", _settings.NetTriggerMBps, 0.5, 50, 0.5, v =>
+        {
+            if (_rebuildingUi) return;
+            _settings.NetTriggerMBps = v;
+            Touch();
+        }, " МБ/с", "Сеть как виджет «по условию» выходит на своё место, когда приём и отдача вместе дольше 3 секунд выше порога, и держится 10 секунд после спада."),
+        Ui.Note("Скорость берётся из AIDA64 по первому сетевому адаптеру."))));
+
+    UIElement PlayerPage() => Scroll(Stack(Card(
+        Ui.Header("Плеер"),
+        ColorPicker("player", "Цвет полосы позиции трека."),
+        Ui.Slider("Держать после остановки", WidgetOptions.Hold(_settings), 1, 60, 1, v =>
+        {
+            if (_rebuildingUi) return;
+            WidgetOptions.Edit(_settings, "player").Hold = (int)v;
+            Touch();
+        }, " с", "Сколько плеер как виджет «по условию» остаётся на месте после паузы или остановки. Короткая задержка убирает карточку при переключении трека, длинная держит её на паузе."))));
 
     // ---- раздел «Погода» --------------------------------------------------
 
@@ -646,7 +763,7 @@ public sealed partial class MainWindow : Window
         sensorIds.AddRange(sensors.Select(s => s.Id));
         string SensorCaption(string id) => id.Length == 0 ? "Автоматически" : id + " — " + sensors.First(s => s.Id == id).Label;
 
-        var stack = Stack(Card(Ui.Note("На панели помещаются четыре диска. Температура берётся из AIDA64: датчик подбирается по модели диска, а одинаковые модели различаются по порядку, поэтому здесь его можно выбрать вручную.")));
+        var stack = Stack(Card(Ui.Header("Диски"), ColorPicker("disks", "Цвет полос заполнения и метки карточки."), Ui.Note("На панели помещаются четыре диска. Температура берётся из AIDA64: датчик подбирается по модели диска, а одинаковые модели различаются по порядку, поэтому здесь его можно выбрать вручную.")));
 
         foreach (var (letter, size) in fixedDrives)
         {
