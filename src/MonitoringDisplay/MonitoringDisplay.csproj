@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22621.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <!-- Трей: в WPF его нет. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <RootNamespace>MonitoringDisplay</RootNamespace>
+    <AssemblyName>MonitoringDisplay</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+
+    <!-- ThemeMode (Fluent) is still marked experimental in .NET 9 -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+
+    <!-- WebView2Loader.dll уходит внутрь exe при сборке одним файлом -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+    <!-- RuntimeWatch читает Location у сборок рантайма: в сборке с зависимостью от рантайма
+         они не встраиваются в exe, и путь у них настоящий. -->
+    <NoWarn>$(NoWarn);IL3000</NoWarn>
+
+    <Version>0.1.0</Version>
+    <Product>MonitoringDisplay</Product>
+    <Authors>Wa1den</Authors>
+    <Description>Панель мониторинга на отдельном экране</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.*" />
+    <PackageReference Include="System.Management" Version="9.0.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Страница панели живёт внутри exe и отдаётся WebView2 из ресурсов. -->
+    <EmbeddedResource Include="Panel\**" LogicalName="panel/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>
