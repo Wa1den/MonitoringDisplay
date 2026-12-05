@@ -30,6 +30,9 @@ public sealed class PanelView : WebView2
 
     public bool Ready { get; private set; }
 
+    /// <summary>The cover of the playing track by its key, for https://panel.local/cover?k=…</summary>
+    public static Func<string, (byte[] Data, string Mime)?>? Covers { get; set; }
+
     public PanelView(bool preview, bool devTools, string? panelDir, bool sandbox)
     {
         IsPreview = preview;
@@ -71,8 +74,20 @@ public sealed class PanelView : WebView2
         core.AddWebResourceRequestedFilter(Origin + "*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += (_, e) =>
         {
-            string path = new Uri(e.Request.Uri).AbsolutePath.TrimStart('/');
+            var uri = new Uri(e.Request.Uri);
+            string path = uri.AbsolutePath.TrimStart('/');
             if (path.Length == 0) path = "index.html";
+
+            if (path == "cover")
+            {
+                string key = System.Web.HttpUtility.ParseQueryString(uri.Query)["k"] ?? "";
+                var cover = Covers?.Invoke(key);
+                e.Response = cover is { } c
+                    ? core.Environment.CreateWebResourceResponse(new MemoryStream(c.Data), 200, "OK", "Content-Type: " + c.Mime)
+                    : core.Environment.CreateWebResourceResponse(null, 404, "Not Found", "");
+                return;
+            }
+
             var stream = OpenAsset(path);
             e.Response = stream == null
                 ? core.Environment.CreateWebResourceResponse(null, 404, "Not Found", "")

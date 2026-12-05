@@ -56,7 +56,7 @@ public sealed partial class MainWindow : Window
     ColumnDefinition _canvasColumn = null!;
     Grid _canvasHost = null!;
     PanelView _canvas = null!;
-    TextBlock? _stateScreen, _statePanel, _stateAida, _stateGame, _stateWeather, _weatherNow;
+    TextBlock? _stateScreen, _statePanel, _stateAida, _stateGame, _stateWeather, _stateMedia, _weatherNow;
 
     string _screen = Layouts.Main;   // экран раскладки на холсте и на странице
     int _selected = -1;
@@ -555,6 +555,7 @@ public sealed partial class MainWindow : Window
         _stateAida = Ui.Value();
         _stateGame = Ui.Value();
         _stateWeather = Ui.Value();
+        _stateMedia = Ui.Value();
 
         var page = Scroll(Stack(
             Card(
@@ -574,7 +575,8 @@ public sealed partial class MainWindow : Window
                 Ui.Readout("Панель", _statePanel),
                 Ui.Readout("AIDA64", _stateAida, "Значения из общей памяти AIDA64. Если значений нет, AIDA64 не запущена или в её настройках выключена выгрузка: Preferences → Hardware Monitoring → External Applications."),
                 Ui.Readout("Игра", _stateGame, "Игрой считается программа на переднем плане, окно которой закрывает весь экран и для которой RivaTuner Statistics Server считает кадры."),
-                Ui.Readout("Погода", _stateWeather))));
+                Ui.Readout("Погода", _stateWeather),
+                Ui.Readout("Плеер", _stateMedia, "Трек из системных медиасессий Windows: то же, что показывает всплывающее окно громкости. Виджет плеера по условию выводится, пока музыка играет, и ещё 15 секунд после остановки."))));
         RefreshState();
         return page;
     }
@@ -602,6 +604,8 @@ public sealed partial class MainWindow : Window
             _stateAida!.Text = _host.AidaCount > 0 ? $"{_host.AidaCount} значений" : "нет данных";
             _stateGame!.Text = _host.GameName ?? "нет";
             _stateWeather!.Text = _host.WeatherStatus;
+            var track = _host.Track;
+            _stateMedia!.Text = track == null ? "ничего не играет" : $"{track.App}: {track.Artist} — {track.Title}" + (track.Playing ? "" : " (пауза)");
         }
         if (_weatherNow != null) _weatherNow.Text = _host.WeatherStatus;
     }

@@ -31,6 +31,10 @@ public sealed class Host : IDisposable
     readonly Config _config;
     readonly AidaSource _aida = new();
     readonly RtssSource _rtss = new();
+    readonly MediaSource _media = new();
+
+    /// <summary>The track for the window's status readout.</summary>
+    public Track? Track => _media.Current;
     readonly DiskSource _disks;
     readonly PanelWindow _window;
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -134,6 +138,7 @@ public sealed class Host : IDisposable
         _config = config;
         _disks = new DiskSource(_config);
 
+        PanelView.Covers = _media.Cover;
         _window = new PanelWindow(options.Sandbox, options.PanelDir);
         AddView(_window.View);
 
@@ -289,8 +294,15 @@ public sealed class Host : IDisposable
         s["claude"] = null;
         s["bats"] = null;
 
-        // условия виджетов «по условию»; у обоих пока нет источника
-        s["active"] = new Dictionary<string, bool> { ["player"] = false, ["claude"] = false };
+        var track = _media.Current;
+        s["media"] = track == null ? null : new
+        {
+            app = track.App, title = track.Title, artist = track.Artist, album = track.Album,
+            pos = track.Position, dur = track.Duration, playing = track.Playing, cover = track.CoverKey
+        };
+
+        // условия виджетов «по условию»; у Claude источника пока нет
+        s["active"] = new Dictionary<string, bool> { ["player"] = _media.Active, ["claude"] = false };
 
         var game = _options.FakeGame ? FakeGame() : _rtss.Take();
         double?[] frames = Array.Empty<double?>();
@@ -401,6 +413,7 @@ public sealed class Host : IDisposable
         _cancel.Cancel();
         _timer.Stop();
         _rtss.Dispose();
+        _media.Dispose();
         _window.Close();
     }
 }
