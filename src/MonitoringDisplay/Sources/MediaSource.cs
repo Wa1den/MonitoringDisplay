@@ -11,7 +11,7 @@ namespace MonitoringDisplay.Sources;
 
 /// <summary>What plays now, for the player card.</summary>
 public sealed record Track(string App, string Title, string Artist, string Album,
-                           double Position, double Duration, bool Playing, string? CoverKey);
+                           double Position, double Duration, bool Playing, string? CoverKey, string? CoverColor);
 
 /// <summary>
 /// The system media sessions: whatever shows in the media flyout of Windows next to the
@@ -43,6 +43,7 @@ public sealed class MediaSource : IDisposable
     byte[]? _cover;
     string? _coverMime;
     string? _coverKey;
+    string? _coverColor;             // преобладающий цвет обложки для пятна за плеером
     string? _previousCover;          // обложка прошлого трека: совпадение с ней значит, что новая ещё не пришла
     DateTime _coverRetryUntil;
     bool _logged;
@@ -159,7 +160,7 @@ public sealed class MediaSource : IDisposable
 
         lock (_gate)
         {
-            _track = new Track(app, title, artist, album, position, duration, playing, _coverKey);
+            _track = new Track(app, title, artist, album, position, duration, playing, _coverKey, _coverColor);
             if (playing) _lastPlaying = DateTime.UtcNow;
         }
     }
@@ -185,8 +186,11 @@ public sealed class MediaSource : IDisposable
             }
         }
 
+        string? color = data is { Length: > 0 } ? CoverColor.Dominant(data) : null;
+
         lock (_gate)
         {
+            _coverColor = color;
             _cover = data is { Length: > 0 } ? data : null;
             _coverMime = string.IsNullOrEmpty(mime) ? "image/jpeg" : mime;
             // ключ меняется вместе с картинкой, поэтому страница не берёт старую из кеша

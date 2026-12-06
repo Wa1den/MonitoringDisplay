@@ -37,6 +37,14 @@ public sealed class Host : IDisposable
     readonly BatterySource _headset = new("HeadsetSwitch");
     readonly BatterySource _mouse = new("MouseKeep");
     readonly ClaudeSource _claude;
+    readonly AudioSource _audio = new();
+    readonly Spectrum _spectrum = new(EqBands);
+    readonly DispatcherTimer _eqTimer = new() { Interval = TimeSpan.FromMilliseconds(1000.0 / EqFps) };
+    readonly HashSet<PanelView> _eqWanted = new();
+    bool _eqShown;
+
+    /// <summary>Bands of the equalizer and how often they go to the page.</summary>
+    const int EqBands = 28, EqFps = 30;
     DateTime _netBusySince = DateTime.MinValue, _netBusyUntil = DateTime.MinValue;
 
     /// <summary>The track for the window's status readout.</summary>
@@ -150,7 +158,11 @@ public sealed class Host : IDisposable
             // Скрытая копия страницы (холст в свёрнутом окне, панель без экрана) данных не
             // получает и усыпляется, а показанная получает историю и значения заново.
             if ((bool)e.NewValue) Catchup(view);
-            else _ = view.SuspendAsync();
+            else
+            {
+                WantEqualizer(view, false);
+                _ = view.SuspendAsync();
+            }
         };
         _views.Add(view);
     }
@@ -179,6 +191,7 @@ public sealed class Host : IDisposable
         _claude = new ClaudeSource(options.Sandbox ? Path.Combine(Config.Folder, "usage.json") : null);
         _window = new PanelWindow(options.Sandbox, options.PanelDir);
         AddView(_window.View);
+        _eqTimer.Tick += (_, _) => EqTick();
 
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaysChanged;
     }
@@ -275,15 +288,16 @@ public sealed class Host : IDisposable
             return;
         }
 
-        // щелчок по карточке на холсте: {"slot":2}
-        if (view.IsPreview && text.StartsWith("{"))
+        // щелчок по карточке на холсте: {"slot":2}; нужен ли странице спектр: {"eq":true}
+        if (text.StartsWith("{"))
         {
             try
             {
                 using var doc = JsonDocument.Parse(text);
-                if (doc.RootElement.TryGetProperty("slot", out var slot)) SlotClicked?.Invoke(slot.GetInt32());
+                if (view.IsPreview && doc.RootElement.TryGetProperty("slot", out var slot)) SlotClicked?.Invoke(slot.GetInt32());
+                if (doc.RootElement.TryGetProperty("eq", out var eq)) WantEqualizer(view, eq.GetBoolean());
             }
-            catch (JsonException) { }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException) { }
         }
     }
 
@@ -308,6 +322,7 @@ public sealed class Host : IDisposable
             ["W"] = WidgetOptions.ForPage(_config),
         };
         if (extra != null) foreach (var (k, v) in extra) msg[k] = v;
+        msg["FX"] = new { glow = _config.Glow, spot = WidgetOptions.Spot(_config), eq = WidgetOptions.Equalizer(_config) };
         if (view.IsPreview) msg["P"] = new { screen = PreviewScreen, sel = PreviewSelected, force = PreviewTriggers };
         view.Post(JsonSerializer.Serialize(msg));
     }
@@ -386,7 +401,7 @@ public sealed class Host : IDisposable
         s["media"] = track == null ? null : new
         {
             app = track.App, title = track.Title, artist = track.Artist, album = track.Album,
-            pos = track.Position, dur = track.Duration, playing = track.Playing, cover = track.CoverKey
+            pos = track.Position, dur = track.Duration, playing = track.Playing, cover = track.CoverKey, color = track.CoverColor
         };
 
         // условия виджетов «по условию»; у Claude источника пока нет
@@ -448,6 +463,41 @@ public sealed class Host : IDisposable
         _last = s;
         var extra = new Dictionary<string, object?> { ["add"] = add };
         foreach (var v in _views) Send(v, s, extra);
+    }
+
+    /// <summary>
+    /// A page shows the player card with the equalizer while music plays, or stopped showing
+    /// it. Sound is captured and the spectrum sent only while at least one page wants it.
+    /// </summary>
+    void WantEqualizer(PanelView view, bool want)
+    {
+        if (want && view.IsVisible) _eqWanted.Add(view);
+        else _eqWanted.Remove(view);
+
+        if (_eqWanted.Count > 0 && !_eqTimer.IsEnabled) _eqTimer.Start();
+    }
+
+    /// <summary>
+    /// One frame of the equalizer: band levels 0..100 to every page that wants them. After the
+    /// sound stops the bars fall to zero and the frames stop until the next sound.
+    /// </summary>
+    void EqTick()
+    {
+        if (_eqWanted.Count == 0)
+        {
+            _eqTimer.Stop();
+            return;
+        }
+
+        _audio.WantCapture();
+        bool any = _spectrum.Update(_audio);
+        if (!any && !_eqShown) return;   // тишина уже на странице: кадры не нужны
+        _eqShown = any;
+
+        var levels = new int[EqBands];
+        for (int i = 0; i < EqBands; i++) levels[i] = (int)Math.Round(_spectrum.Levels[i] * 100);
+        string json = JsonSerializer.Serialize(new { eq = levels });
+        foreach (var v in _eqWanted) v.Post(json);
     }
 
     (string Name, DateTime Since, double Fps, double Low1, double[] FrameTimes)? FakeGame()
@@ -514,6 +564,8 @@ public sealed class Host : IDisposable
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaysChanged;
         _cancel.Cancel();
         _timer.Stop();
+        _eqTimer.Stop();
+        _audio.Dispose();
         _rtss.Dispose();
         _media.Dispose();
         _ping.Dispose();

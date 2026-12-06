@@ -48,6 +48,9 @@ public sealed class Config
     /// <summary>Finer settings of each widget by its id (<see cref="WidgetOptions"/>).</summary>
     public Dictionary<string, WidgetStyle> Widgets { get; set; } = new();
 
+    /// <summary>A soft glow around the rings and bars in the colour of their widget.</summary>
+    public bool Glow { get; set; } = true;
+
     /// <summary>Widgets in the places of each screen (<see cref="Layouts"/>).</summary>
     public Dictionary<string, List<SlotConfig>> PanelLayout { get; set; } = Layouts.Defaults();
 
