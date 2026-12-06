@@ -121,6 +121,17 @@ public sealed class PanelView : WebView2
         CoreWebView2?.Reload();
     }
 
+    /// <summary>
+    /// Puts a hidden page to sleep: no scripts, no timers, no drawing. WebView2 wakes it by
+    /// itself when the control is shown again.
+    /// </summary>
+    public async Task SuspendAsync()
+    {
+        if (CoreWebView2 == null) return;
+        try { await CoreWebView2.TrySuspendAsync(); }
+        catch (Exception ex) { Log.Write("панель", "усыпление: " + ex.Message); }
+    }
+
     public void Post(string json)
     {
         if (!Ready || CoreWebView2 == null) return;

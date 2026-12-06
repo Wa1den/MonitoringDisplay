@@ -145,7 +145,26 @@ public sealed class Host : IDisposable
     void AddView(PanelView view)
     {
         view.Message += OnPageMessage;
+        view.IsVisibleChanged += (_, e) =>
+        {
+            // Скрытая копия страницы (холст в свёрнутом окне, панель без экрана) данных не
+            // получает и усыпляется, а показанная получает историю и значения заново.
+            if ((bool)e.NewValue) Catchup(view);
+            else _ = view.SuspendAsync();
+        };
         _views.Add(view);
+    }
+
+    /// <summary>Everything a copy of the page needs at once: the chart history and the last values.</summary>
+    void Catchup(PanelView view)
+    {
+        if (!view.Ready) return;
+        var snapshot = new Dictionary<string, object?>
+        {
+            ["hist"] = _history.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray()),
+        };
+        view.Post(JsonSerializer.Serialize(snapshot));
+        if (_last != null) Send(view, _last, null);
     }
 
     public Host(RunOptions options, Config config)
@@ -252,12 +271,7 @@ public sealed class Host : IDisposable
     {
         if (text == "ready")
         {
-            var snapshot = new Dictionary<string, object?>
-            {
-                ["hist"] = _history.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray()),
-            };
-            view.Post(JsonSerializer.Serialize(snapshot));
-            if (_last != null) Send(view, _last, null);
+            Catchup(view);
             return;
         }
 
@@ -286,6 +300,7 @@ public sealed class Host : IDisposable
     /// </summary>
     void Send(PanelView view, Dictionary<string, object?> s, Dictionary<string, object?>? extra)
     {
+        if (!view.IsVisible) return;
         var msg = new Dictionary<string, object?>
         {
             ["s"] = s,

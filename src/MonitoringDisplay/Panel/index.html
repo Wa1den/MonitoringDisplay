@@ -49,7 +49,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .gauge{position:relative;flex:none}
 .gauge svg{width:100%;height:100%;display:block}
 .gauge .tr{fill:none;stroke:rgba(255,255,255,.08)}
-.gauge .val{fill:none;stroke:var(--c);transition:stroke-dasharray .8s ease}
+.gauge .val{fill:none;stroke:var(--c);transition:stroke-dasharray .4s ease}
 .gauge.hot .val{stroke:var(--warn)}
 .gv{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .gv .n{font-weight:300;line-height:.9;position:relative;top:-.06em}
@@ -73,7 +73,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 
 /* полосы */
 .bar{height:20px;border-radius:10px;background:rgba(255,255,255,.08);overflow:hidden;flex:none}
-.bar i{display:block;height:100%;border-radius:10px;background:var(--c);transition:width .8s ease}
+.bar i{display:block;height:100%;border-radius:10px;background:var(--c);transition:width .4s ease}
 
 /* память */
 .mrow{margin-top:14px}
@@ -121,7 +121,10 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .ses .s{color:var(--t3);font-size:36px}
 /* статус сессии Claude: работает — зелёный, ждёт ответа — жёлтый, свободна — серый; имя остаётся белым */
 :root{--s-run:#3dbb5d;--s-ask:#fab219;--s-idle:#8b8a85}
-.ses.run i{background:var(--s-run);animation:pulse 1.6s infinite}
+.ses.run i{background:var(--s-run)}
+/* точка работающей сессии мигает вместе с ежесекундным обновлением, без анимации между ними:
+   вечная CSS-анимация заставляла страницу перерисовываться 60 раз в секунду */
+.blink .ses.run i{opacity:.45}
 .ses.run .s{color:var(--s-run)}
 .ses.ask i{background:var(--s-ask)}
 .ses.ask .s{color:var(--s-ask)}
@@ -141,7 +144,6 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .cw .sess{margin-top:0;align-self:start}
 .cw .ses{height:60px;font-size:36px;gap:12px}
 .cw .ses .s{font-size:30px}
-@keyframes pulse{50%{opacity:.25}}
 
 /* игра */
 .game{display:grid;grid-template-columns:auto 1fr;gap:0 60px;flex:1;min-height:0;margin-top:4px}
@@ -175,7 +177,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .cover.has .coverImg{display:block}
 .mTitle{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .mArtist{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:14px}
-.prog .bar i{transition:width 1s linear}
+.prog .bar i{transition:none}
 
 /* сеть: приём цветом, отдача серым; стрелки у чисел служат легендой графика */
 :root{--net:#199e70}
@@ -529,9 +531,9 @@ function renderHeader(){
   const w = S.weather, wx = document.getElementById('wx');
   wx.hidden = !w;
   if (w){
-    document.getElementById('wxIcon').innerHTML = weatherIcon(w);
-    document.getElementById('wxT').textContent = fmt(w.temp).replace('-', '−') + '°';
-    document.getElementById('wxD').textContent = w.text;
+    putHtml(document.getElementById('wxIcon'), weatherIcon(w));
+    put(document.getElementById('wxT'), fmt(w.temp).replace('-', '−') + '°');
+    put(document.getElementById('wxD'), w.text);
   }
 
   const bats = S.bats || {};
@@ -539,20 +541,25 @@ function renderHeader(){
     const el = document.getElementById(id);
     el.classList.toggle('nodata', !b);
     el.classList.toggle('low', !!b && b.pct > 0 && b.pct < 20);
-    el.querySelector('span').innerHTML = b ? `${fmt(b.pct)}<small>%</small>` : '—';
+    putHtml(el.querySelector('span'), b ? `${fmt(b.pct)}<small>%</small>` : '—');
     el.querySelector('.bolt').style.display = b && b.charging ? '' : 'none';
   });
 }
 
 const all = sel => grid.querySelectorAll(sel);
-const setText = (sel, text) => all(sel).forEach(e => e.textContent = text);
+// текст и разметка меняются, только если изменились: иначе каждую секунду пересчитывалась бы вся страница
+const put = (e, text) => { if (e.textContent !== text) e.textContent = text; };
+const putHtml = (e, html) => { if (e._html !== html){ e._html = html; e.innerHTML = html; } };
+const setText = (sel, text) => all(sel).forEach(e => put(e, text));
 
 function renderCards(){
-  all('[data-v]').forEach(e => e.textContent = fmt(val(e.dataset.v), +e.dataset.d || 0));
-  all('[data-t]').forEach(e => e.textContent = val(e.dataset.t) || '');
+  all('[data-v]').forEach(e => put(e, fmt(val(e.dataset.v), +e.dataset.d || 0)));
+  all('[data-t]').forEach(e => put(e, val(e.dataset.t) || ''));
+  grid.classList.toggle('blink', (S.q || 0) % 2 === 1);
   all('[data-gauge]').forEach(g => {
     const v = val(g.dataset.gauge), f = v == null ? 0 : (v - +g.dataset.min) / (+g.dataset.max - +g.dataset.min);
-    g.querySelector('.val').setAttribute('stroke-dasharray', `${ARC * Math.min(1, Math.max(0, f))} ${C}`);
+    const dash = `${(ARC * Math.min(1, Math.max(0, f))).toFixed(1)} ${C}`;
+    g.querySelectorAll('.val,.glow').forEach(c => { if (c.getAttribute('stroke-dasharray') !== dash) c.setAttribute('stroke-dasharray', dash); });
     g.classList.toggle('hot', v != null && v >= +g.dataset.warn);
     g.classList.toggle('none', v == null);
   });
@@ -565,7 +572,7 @@ function renderCards(){
   const drives = (S.disks || []).map(d =>
     `<div class="drive"><div class="t"><b>${d.l}:</b><span>${fmt(d.free)} GB</span><em>${fmt(d.temp)}°</em></div>` +
     `<div class="bar" style="--c:var(--ssd)"><i style="width:${d.total ? (1 - d.free / d.total) * 100 : 0}%"></i></div></div>`).join('');
-  all('.drives').forEach(e => e.innerHTML = drives);
+  all('.drives').forEach(e => putHtml(e, drives));
 
   // Claude: лимиты от мода, сессии из ~/.claude/sessions; busy — работает, idle — свободна,
   // остальное — ждёт ответа
@@ -582,13 +589,13 @@ function renderCards(){
   all('.sessions').forEach(e => {
     const rows = +e.dataset.rows || 2, withTime = 'time' in e.dataset;
     const list = (c.sessions || []).slice(0, rows);
-    e.innerHTML = list.map(x => {
+    putHtml(e, list.map(x => {
       const cls = x.state === 'busy' ? 'run' : x.state === 'idle' ? 'idle' : 'ask';
       const what = (cls === 'run' ? 'working' : cls === 'ask' ? 'waiting' : 'idle') + (withTime ? ' · ' + ago(x.min) : '');
       return `<div class="ses ${cls}"><i></i><span>${esc(x.name)}</span><span class="s">${what}</span></div>`;
-    }).join('') || '<div class="ses idle"><i></i><span>no sessions</span><span class="s"></span></div>';
+    }).join('') || '<div class="ses idle"><i></i><span>no sessions</span><span class="s"></span></div>');
     const count = e.closest('.card').querySelector('.claudeCount');
-    if (count) count.textContent = c.count > rows ? c.count + ' sessions' : '';
+    if (count) put(count, c.count > rows ? c.count + ' sessions' : '');
   });
 
   renderPlayer();
@@ -720,8 +727,8 @@ function layout(){
 
 function tickClock(){
   const d = new Date();
-  document.getElementById('clock').textContent = d.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
-  document.getElementById('date').textContent = d.toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'});
+  put(document.getElementById('clock'), d.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}));
+  put(document.getElementById('date'), d.toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'}));
 }
 
 function onMessage(m){

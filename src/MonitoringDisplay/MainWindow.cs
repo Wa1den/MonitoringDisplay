@@ -153,6 +153,8 @@ public sealed partial class MainWindow : Window
         StateChanged += (_, _) =>
         {
             if (WindowState == WindowState.Minimized && _settings.MinimizeToTray && !_sandbox) Hide();
+            // свёрнутое окно для WPF остаётся видимым: холст скрывается сам, и Host его усыпляет
+            _canvas.Visibility = WindowState == WindowState.Minimized ? Visibility.Hidden : Visibility.Visible;
         };
 
         Closing += OnClosing;
