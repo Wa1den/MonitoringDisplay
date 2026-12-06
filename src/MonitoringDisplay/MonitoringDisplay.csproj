@@ -26,7 +26,7 @@
          они не встраиваются в exe, и путь у них настоящий. -->
     <NoWarn>$(NoWarn);IL3000</NoWarn>
 
-    <Version>0.8.1</Version>
+    <Version>0.9.0</Version>
     <Product>MonitoringDisplay</Product>
     <Authors>Wa1den</Authors>
     <Description>Панель мониторинга на отдельном экране</Description>
@@ -34,6 +34,8 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.*" />
+    <!-- Захват звука для эквалайзера плеера, как в CaseLight. -->
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="System.Management" Version="9.0.*" />
   </ItemGroup>
 

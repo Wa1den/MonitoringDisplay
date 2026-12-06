@@ -153,6 +153,8 @@ public sealed partial class MainWindow : Window
         StateChanged += (_, _) =>
         {
             if (WindowState == WindowState.Minimized && _settings.MinimizeToTray && !_sandbox) Hide();
+            // свёрнутое окно для WPF остаётся видимым: холст скрывается сам, и Host его усыпляет
+            _canvas.Visibility = WindowState == WindowState.Minimized ? Visibility.Hidden : Visibility.Visible;
         };
 
         Closing += OnClosing;
@@ -777,7 +779,19 @@ public sealed partial class MainWindow : Window
             if (_rebuildingUi) return;
             WidgetOptions.Edit(_settings, "player").Hold = (int)v;
             Touch();
-        }, " с", "Сколько плеер как виджет «по условию» остаётся на месте после паузы или остановки. Короткая задержка убирает карточку при переключении трека, длинная держит её на паузе."))));
+        }, " с", "Сколько плеер как виджет «по условию» остаётся на месте после паузы или остановки. Короткая задержка убирает карточку при переключении трека, длинная держит её на паузе."),
+        Ui.Check("Эквалайзер на фоне карточки", WidgetOptions.Equalizer(_settings), v =>
+        {
+            if (_rebuildingUi) return;
+            WidgetOptions.Edit(_settings, "player").HideEqualizer = !v;
+            WidgetEdited();
+        }, "Полупрозрачный спектр звука за названием трека, пока музыка играет. Звук снимается только в это время."),
+        Ui.Check("Пятно цвета обложки на фоне", WidgetOptions.Spot(_settings), v =>
+        {
+            if (_rebuildingUi) return;
+            WidgetOptions.Edit(_settings, "player").HideSpot = !v;
+            WidgetEdited();
+        }, "Пока музыка играет, за карточкой плеера светится пятно в цвет обложки и пульсирует в такт басам. Без эквалайзера пульсирует медленно и ровно."))));
 
     // ---- раздел «Погода» --------------------------------------------------
 
@@ -878,6 +892,15 @@ public sealed partial class MainWindow : Window
                      v => { if (!_rebuildingUi) { _settings.MinimizeToTray = v; Touch(); } },
                      "Крестик и сворачивание прячут окно в трей, панель продолжает работать. Выход — через меню значка в трее."));
 
+        var look = Card(
+            Ui.Header("Оформление"),
+            Ui.Check("Свечение колец и полос", _settings.Glow, v =>
+            {
+                if (_rebuildingUi) return;
+                _settings.Glow = v;
+                WidgetEdited();
+            }, "Мягкий ореол цвета виджета вокруг колец температуры и лимитов и вокруг полос."));
+
         var about = Card(
             Ui.Header("О программе"),
             Ui.Readout("Версия", Ui.Value(Version)),
@@ -885,7 +908,7 @@ public sealed partial class MainWindow : Window
             Ui.PathLink(Path.Combine(Config.Folder, "config.json")),
             Ui.PathLink(Path.Combine(Config.Folder, "MonitoringDisplay.log")));
 
-        return Scroll(Stack(behaviour, about));
+        return Scroll(Stack(behaviour, look, about));
     }
 
     // ---- правки -----------------------------------------------------------

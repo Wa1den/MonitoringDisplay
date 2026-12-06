@@ -38,6 +38,12 @@ public sealed class WidgetStyle
 
     /// <summary>How long the player stays forward after the music stops, s.</summary>
     public int Hold { get; set; }
+
+    /// <summary>Player: no spot in the colour of the cover on the background behind the card.</summary>
+    public bool HideSpot { get; set; }
+
+    /// <summary>Player: no equalizer behind the contents of the card.</summary>
+    public bool HideEqualizer { get; set; }
 }
 
 /// <summary>Defaults of the widget settings and the colours to choose from.</summary>
@@ -81,6 +87,10 @@ public static class WidgetOptions
     public static bool DynamicScale(Config c) => Get(c, "fps").DynamicScale;
 
     public static int Hold(Config c) => Get(c, "player").Hold is > 0 and var h ? h : 15;
+
+    public static bool Spot(Config c) => !Get(c, "player").HideSpot;
+
+    public static bool Equalizer(Config c) => !Get(c, "player").HideEqualizer;
 
     static readonly WidgetStyle Empty = new();
 

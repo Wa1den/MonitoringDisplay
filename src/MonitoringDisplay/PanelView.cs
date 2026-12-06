@@ -121,6 +121,30 @@ public sealed class PanelView : WebView2
         CoreWebView2?.Reload();
     }
 
+    /// <summary>
+    /// Puts a hidden page to sleep: no scripts, no timers, no drawing. WebView2 wakes it by
+    /// itself when the control is shown again.
+    ///
+    /// TrySuspend refuses while the browser still counts itself visible, and the control tells
+    /// it so in its own handler of the same visibility change, which may run after ours. So the
+    /// call waits for the dispatcher to finish the change. The refusal comes back with the
+    /// misleading message "members cannot be accessed after the control is disposed".
+    /// </summary>
+    public async Task SuspendAsync()
+    {
+        await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+        if (CoreWebView2 == null || IsVisible) return;
+        try { await CoreWebView2.TrySuspendAsync(); }
+        catch (Exception ex) { Log.Write("панель", (IsPreview ? "холст" : "панель") + " не усыплена: " + ex.Message); }
+    }
+
+    /// <summary>Wakes a page put to sleep by <see cref="SuspendAsync"/>, not waiting for WebView2 to notice it is shown.</summary>
+    public void Resume()
+    {
+        try { if (CoreWebView2 is { IsSuspended: true } core) core.Resume(); }
+        catch (Exception ex) { Log.Write("панель", (IsPreview ? "холст" : "панель") + " не разбужена: " + ex.Message); }
+    }
+
     public void Post(string json)
     {
         if (!Ready || CoreWebView2 == null) return;
