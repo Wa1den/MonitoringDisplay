@@ -12,6 +12,9 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shell;
 using System.Windows.Threading;
 
+using MonitoringDisplay.Text;
+using static MonitoringDisplay.Text.Loc;
+
 namespace MonitoringDisplay;
 
 /// <summary>
@@ -30,9 +33,10 @@ public sealed partial class MainWindow : Window
     const double CardGutter = 14;   // полоса прокрутки Fluent ложится поверх содержимого
 
     const int LayoutSection = 0;
-    // раздел на каждый виджет панели, между общими «Раскладка», «Экран» и «Общее»
+    const int PanelSection = 1;
+    // раздел на каждый виджет панели, между общими «Раскладка», «Панель», «Шапка» и «Общее»
     static readonly string[] Sections =
-        { "Раскладка", "Экран", "CPU", "GPU", "Игра", "Память", "Диски", "Сеть", "Плеер", "Claude", "Погода", "Общее" };
+        { "nav.layout", "nav.panel", "nav.cpu", "nav.gpu", "nav.game", "nav.mem", "nav.disks", "nav.net", "nav.player", "nav.claude", "nav.header", "nav.general" };
     static readonly string[] Glyphs =
         { "", "", "", "", "", "", "", "", "", "", "", "" };
 
@@ -59,7 +63,9 @@ public sealed partial class MainWindow : Window
     ColumnDefinition _canvasColumn = null!;
     Grid _canvasHost = null!;
     PanelView _canvas = null!;
-    TextBlock? _stateScreen, _statePanel, _stateAida, _stateGame, _stateWeather, _stateMedia, _weatherNow;
+    TextBlock? _statePanel, _stateAida, _stateGame, _stateMedia, _weatherNow, _stateHeadset, _stateMouse, _stateSessions, _stateLimits;
+    TextBlock _dirtyText = null!;
+    Button _applyButton = null!, _cancelButton = null!;
 
     string _screen = Layouts.Main;   // экран раскладки на холсте и на странице
     int _selected = -1;
@@ -85,7 +91,9 @@ public sealed partial class MainWindow : Window
         _saved = _settings.Clone();
 
         Title = "MonitoringDisplay" + (sandbox ? " — sandbox" : "");
-        Icon = Logo(32);
+        // кадры из ico, а не один рисунок 32: на 175 % панель задач берёт значок крупнее
+        // (Docs/Интерфейс.md, «Значок окна»)
+        Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Icon.ico"));
         MinHeight = 480;
         RestoreWindowGeometry();
 
@@ -249,11 +257,11 @@ public sealed partial class MainWindow : Window
     /// <summary>The panel on screen: one button whose caption follows the state, and the canvas switch.</summary>
     FrameworkElement BuildTitleActions()
     {
-        _toggle = Ui.Btn("Скрыть", TogglePanel, accent: true);
+        _toggle = Ui.Btn(T("title.hide"), TogglePanel, accent: true);
         _toggle.Margin = new Thickness(0);
         _toggle.MinWidth = 96;   // одна ширина на обе подписи, чтобы флажок рядом не сдвигался
 
-        _canvasToggle = (CheckBox)Ui.Check("Холст", _settings.ShowCanvas, v =>
+        _canvasToggle = (CheckBox)Ui.Check(T("title.canvas"), _settings.ShowCanvas, v =>
         {
             if (_rebuildingUi) return;
             _settings.ShowCanvas = _saved.ShowCanvas = v;
@@ -284,9 +292,9 @@ public sealed partial class MainWindow : Window
         _mainScreenButton = ScreenButton(Layouts.Main);
         _gameScreenButton = ScreenButton(Layouts.Game);
 
-        _triggersToggle = (CheckBox)Ui.Check("По условию", false, v => SyncPreview());
+        _triggersToggle = (CheckBox)Ui.Check(T("canvas.triggers"), false, v => SyncPreview());
         _triggersToggle.Margin = new Thickness(12, 0, 0, 0);
-        _triggersToggle.ToolTip = "Показывает на холсте виджеты «по условию» так, будто их условие выполнено.";
+        _triggersToggle.ToolTip = T("canvas.triggers.note");
 
         var tools = new StackPanel
         {
@@ -304,16 +312,16 @@ public sealed partial class MainWindow : Window
 
     Border BuildDirtyBar()
     {
-        var text = new TextBlock
+        var text = _dirtyText = new TextBlock
         {
-            Text = "Есть несохранённые изменения",
+            Text = T("bar.dirty"),
             Foreground = Ui.Warn,
             FontSize = Ui.TextSize,
             VerticalAlignment = VerticalAlignment.Center,
             TextWrapping = TextWrapping.Wrap
         };
-        var apply = Ui.Btn("Применить", ApplySettings, accent: true);
-        var cancel = Ui.Btn("Отмена", CancelSettings);
+        var apply = _applyButton = Ui.Btn(T("bar.apply"), ApplySettings, accent: true);
+        var cancel = _cancelButton = Ui.Btn(T("bar.cancel"), CancelSettings);
         cancel.Margin = new Thickness(0);
 
         var dock = new DockPanel();
@@ -343,6 +351,38 @@ public sealed partial class MainWindow : Window
         _canvas.Height = Math.Floor(cw * 9 / 16);
     }
 
+    /// <summary>
+    /// Captions of the window frame, built once: the title bar, the canvas tools and the unsaved
+    /// bar. Page rebuilds do not reach them, so a change of language renames them here
+    /// (Docs/Локализация.md, «Перестроение страницы при смене языка»).
+    /// </summary>
+    void RetitleChrome()
+    {
+        _canvasToggle.Content = T("title.canvas");
+        _triggersToggle.Content = T("canvas.triggers");
+        _triggersToggle.ToolTip = T("canvas.triggers.note");
+        _mainScreenButton.Content = Layouts.ScreenTitle(Layouts.Main);
+        _gameScreenButton.Content = Layouts.ScreenTitle(Layouts.Game);
+        _dirtyText.Text = T("bar.dirty");
+        _applyButton.Content = T("bar.apply");
+        _cancelButton.Content = T("bar.cancel");
+        RefreshState();
+    }
+
+    /// <summary>
+    /// The program's language changed: strings are read anew, the frame renamed, the pages
+    /// rebuilt, and the narrow width measured again, since the longest section caption is
+    /// another one now.
+    /// </summary>
+    void ApplyLanguage()
+    {
+        Loc.Load(_settings.Language);
+        RetitleChrome();
+        RebuildSections();
+        ApplyCanvasVisibility();
+        _host.PanelLanguageChanged();   // погода и дата на панели идут на языке программы
+    }
+
     // ---- разделы ----------------------------------------------------------
 
     void RebuildSections()
@@ -353,7 +393,7 @@ public sealed partial class MainWindow : Window
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             row.Children.Add(new TextBlock { Text = Glyphs[i], FontFamily = Ui.IconFont, FontSize = 16, Foreground = Ui.Fg, VerticalAlignment = VerticalAlignment.Center });
-            row.Children.Add(new TextBlock { Text = Sections[i], FontSize = Ui.TextSize, Foreground = Ui.Fg, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = T(Sections[i]), FontSize = Ui.TextSize, Foreground = Ui.Fg, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
             _nav.Items.Add(new ListBoxItem { Content = row });
         }
         _nav.SelectedIndex = _page;
@@ -371,22 +411,20 @@ public sealed partial class MainWindow : Window
         _page = index;
         bool was = _rebuildingUi;
         _rebuildingUi = true;
-        _weatherNow = null;
-        _stateScreen = null;
-        _statePanel = null;
+        _weatherNow = _statePanel = _stateAida = _stateGame = _stateMedia = _stateHeadset = _stateMouse = _stateSessions = _stateLimits = null;
         _pageHost.Content = index switch
         {
             0 => LayoutPage(),
-            1 => ScreenPage(),
+            1 => PanelPage(),
             2 => TemperatureWidgetPage("cpu", "CPU"),
             3 => TemperatureWidgetPage("gpu", "GPU"),
             4 => GamePage(),
-            5 => ColorOnlyPage("mem", "Память", "Цвет полосы ОЗУ и метки карточки. Полоса видеопамяти берёт цвет GPU."),
+            5 => ColorOnlyPage("mem", T("nav.mem"), T("mem.note")),
             6 => DisksPage(),
             7 => NetPage(),
             8 => PlayerPage(),
-            9 => ColorOnlyPage("claude", "Claude", "Источника данных Claude пока нет: карточка показывает заготовку без значений."),
-            10 => WeatherPage(),
+            9 => ClaudePage(),
+            10 => HeaderPage(),
             _ => GeneralPage()
         };
         if (!was) Done();
@@ -429,12 +467,12 @@ public sealed partial class MainWindow : Window
     UIElement LayoutPage()
     {
         var stack = Stack(Card(
-            Ui.Combo("Экран", Layouts.Screens, _screen, Layouts.ScreenTitle, s =>
+            Ui.Combo(T("layout.screen"), Layouts.Screens, _screen, Layouts.ScreenTitle, s =>
             {
                 if (_rebuildingUi) return;
                 ChooseScreen(s);
-            }, "Основной экран показан всегда, игровой — пока идёт игра в полноэкранном режиме. Тот же выбор стоит над холстом."),
-            Ui.Note("Место выбирается щелчком по карточке на холсте. Виджет «по условию» встаёт на место основного, пока выполнено его условие, остальные карточки не двигаются.")));
+            }, T("layout.screen.note")),
+            Ui.Note(T("layout.note"))));
 
         var geometry = Layouts.Geometry(_screen);
         var slots = _settings.PanelLayout[_screen];
@@ -450,8 +488,10 @@ public sealed partial class MainWindow : Window
             var slot = slots[i];
             bool open = i == _selected;
 
-            string Name(string id) => Layouts.Find(id)!.Title + (kind == SlotKind.Small && id is "cpu" or "gpu" ? ", компактный" : kind == SlotKind.Wide && id == "claude" ? ", крупный" : "");
-            string summary = Name(slot.Main) + (slot.Trigger.Length > 0 ? " · по условию " + Layouts.Find(slot.Trigger)!.Title : "");
+            string Name(string id) => kind == SlotKind.Small && id is "cpu" or "gpu" ? T("layout.compact", Layouts.Find(id)!.Title)
+                                    : kind == SlotKind.Wide && id == "claude" ? T("layout.large", Layouts.Find(id)!.Title)
+                                    : Layouts.Find(id)!.Title;
+            string summary = slot.Trigger.Length > 0 ? T("layout.summary", Name(slot.Main), Layouts.Find(slot.Trigger)!.Title) : Name(slot.Main);
 
             var head = new DockPanel { Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand };
             var chevron = new TextBlock { Text = open ? "" : "", FontFamily = Ui.IconFont, FontSize = 12, Foreground = Ui.FgDim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
@@ -476,9 +516,9 @@ public sealed partial class MainWindow : Window
             {
                 var mains = Layouts.Widgets.Where(w => w.Fits.Contains(kind)).Select(w => w.Id).ToList();
                 var triggers = new List<string> { "" };
-                triggers.AddRange(Layouts.Widgets.Where(w => w.Condition != null && w.Fits.Contains(kind)).Select(w => w.Id));
+                triggers.AddRange(Layouts.Widgets.Where(w => w.HasCondition && w.Fits.Contains(kind)).Select(w => w.Id));
 
-                var mainCombo = Ui.Combo("Виджет", mains, slot.Main, Name, id =>
+                var mainCombo = Ui.Combo(T("layout.widget"), mains, slot.Main, Name, id =>
                 {
                     if (_rebuildingUi) return;
                     slot.Main = id;
@@ -488,13 +528,13 @@ public sealed partial class MainWindow : Window
                 children.Add(mainCombo);
 
                 if (triggers.Count > 1)
-                    children.Add(Ui.Combo("По условию", triggers, slot.Trigger,
-                        id => id.Length == 0 ? "нет" : $"{Layouts.Find(id)!.Title}, когда {Layouts.Find(id)!.Condition}", id =>
+                    children.Add(Ui.Combo(T("layout.trigger"), triggers, slot.Trigger,
+                        id => id.Length == 0 ? T("layout.trigger.none") : T("layout.trigger.item", Layouts.Find(id)!.Title, Layouts.Find(id)!.Condition), id =>
                         {
                             if (_rebuildingUi) return;
                             slot.Trigger = id;
                             LayoutEdited(index);
-                        }, "Пока условие не выполнено, на месте стоит основной виджет. Как виджет по условию выглядит, показывает галка «По условию» над холстом."));
+                        }, T("layout.trigger.note")));
             }
 
             var card = Card(children.ToArray());
@@ -550,9 +590,13 @@ public sealed partial class MainWindow : Window
         _host.SetPreview(_screen, _selected, _triggersToggle.IsChecked == true);
     }
 
-    // ---- раздел «Экран» ---------------------------------------------------
+    // ---- раздел «Панель» ---------------------------------------------------
 
-    UIElement ScreenPage()
+    /// <summary>
+    /// The panel as a whole: its screen, whether it is up and has data, and what it looks like
+    /// regardless of the widgets: its language and the glow.
+    /// </summary>
+    UIElement PanelPage()
     {
         var monitors = Native.Monitors();
         var names = monitors.Select(m => m.DeviceName).ToList();
@@ -560,20 +604,16 @@ public sealed partial class MainWindow : Window
         if (!names.Contains(current)) { names.Insert(0, ""); current = ""; }
 
         string Caption(string device) => device.Length == 0
-            ? (_settings.ScreenModel.Length > 0 ? _settings.ScreenModel + " — не подключён" : "не выбран")
+            ? (_settings.ScreenModel.Length > 0 ? T("panel.screen.missing", _settings.ScreenModel) : T("panel.screen.none"))
             : monitors.First(m => m.DeviceName == device).DisplayName;
 
-        _stateScreen = Ui.Value();
         _statePanel = Ui.Value();
         _stateAida = Ui.Value();
-        _stateGame = Ui.Value();
-        _stateWeather = Ui.Value();
-        _stateMedia = Ui.Value();
 
         var page = Scroll(Stack(
             Card(
-                Ui.Header("Экран панели"),
-                Ui.Combo("Экран", names, current, Caption, device =>
+                Ui.Header(T("panel.screen.header")),
+                Ui.Combo(T("panel.screen"), names, current, Caption, device =>
                 {
                     if (_rebuildingUi || device.Length == 0) return;
                     var m = monitors.First(x => x.DeviceName == device);
@@ -582,14 +622,26 @@ public sealed partial class MainWindow : Window
                     _host.ApplyScreen();
                     RefreshState();
                     Touch();
-                }, "Экран запоминается по модели из EDID, поэтому перестановка кабеля между разъёмами видеокарты его не меняет. Если экран отключён, панель скрывается и возвращается, когда он появится снова.")),
+                }, T("panel.screen.note"))),
             Card(
-                Ui.Header("Состояние"),
-                Ui.Readout("Панель", _statePanel),
-                Ui.Readout("AIDA64", _stateAida, "Значения из общей памяти AIDA64. Если значений нет, AIDA64 не запущена или в её настройках выключена выгрузка: Preferences → Hardware Monitoring → External Applications."),
-                Ui.Readout("Игра", _stateGame, "Игрой считается программа на переднем плане, окно которой закрывает весь экран и для которой RivaTuner Statistics Server считает кадры."),
-                Ui.Readout("Погода", _stateWeather),
-                Ui.Readout("Плеер", _stateMedia, "Трек из системных медиасессий Windows: то же, что показывает всплывающее окно громкости. Виджет плеера по условию выводится, пока музыка играет, и ещё 15 секунд после остановки."))));
+                Ui.Header(T("state.header")),
+                Ui.Readout(T("state.panel"), _statePanel),
+                Ui.Readout(T("state.aida"), _stateAida, T("state.aida.note"))),
+            Card(
+                Ui.Header(T("look.header")),
+                Ui.Combo(T("look.language"), Loc.Available, _settings.PanelLanguage, Loc.DisplayName, code =>
+                {
+                    if (_rebuildingUi) return;
+                    _settings.PanelLanguage = code;
+                    _host.PanelLanguageChanged();
+                    Touch();
+                }, T("look.language.note")),
+                Ui.Check(T("look.glow"), _settings.Glow, v =>
+                {
+                    if (_rebuildingUi) return;
+                    _settings.Glow = v;
+                    WidgetEdited();
+                }, T("look.glow.note")))));
         RefreshState();
         return page;
     }
@@ -600,28 +652,48 @@ public sealed partial class MainWindow : Window
         _saved.Save();
         _host.ApplyScreen();
         Log.Write("экран", "выбран из меню значка: " + m.DisplayName);
-        if (_page == 1) ShowPage(1);   // раздел «Экран»
+        if (_page == PanelSection) ShowPage(PanelSection);
         RefreshState();
     }
 
-    /// <summary>The Show/Hide caption and the readouts of the screen page, refreshed by the timer.</summary>
+    /// <summary>The Show/Hide caption and the readouts of the shown page, refreshed by the timer.</summary>
     void RefreshState()
     {
         var screen = _host.Screen;
-        _toggle.Content = _settings.PanelShown ? "Скрыть" : "Показать";
+        _toggle.Content = T(_settings.PanelShown ? "title.hide" : "title.show");
         _toggle.IsEnabled = screen != null;
 
         if (_statePanel != null)
+            _statePanel.Text = screen == null ? T("state.panel.noscreen") : _settings.PanelShown ? T("state.panel.shown", screen.DisplayName) : T("state.panel.hidden");
+        if (_stateAida != null)
+            _stateAida.Text = _host.AidaCount > 0 ? T("state.aida.values", _host.AidaCount) : T("state.nodata");
+        if (_stateGame != null)
+            _stateGame.Text = _host.GameName ?? T("game.none");
+        if (_stateMedia != null)
         {
-            _statePanel!.Text = screen == null ? "экран не подключён" : _settings.PanelShown ? "показана на " + screen.DisplayName : "скрыта";
-            _stateAida!.Text = _host.AidaCount > 0 ? $"{_host.AidaCount} значений" : "нет данных";
-            _stateGame!.Text = _host.GameName ?? "нет";
-            _stateWeather!.Text = _host.WeatherStatus;
             var track = _host.Track;
-            _stateMedia!.Text = track == null ? "ничего не играет" : $"{track.App}: {track.Artist} — {track.Title}" + (track.Playing ? "" : " (пауза)");
+            string text = track == null ? T("player.nothing") : T("player.track", track.App, track.Artist, track.Title);
+            _stateMedia.Text = track != null && !track.Playing ? T("player.paused", text) : text;
         }
+        if (_stateSessions != null)
+        {
+            var sessions = _host.ClaudeSessions;
+            _stateSessions.Text = sessions.Count == 0 ? T("claude.sessions.none")
+                : T("claude.sessions.value", sessions.Count, sessions.Count(x => x.State != "idle"));
+        }
+        if (_stateLimits != null)
+        {
+            var (five, week) = _host.ClaudeLimits;
+            _stateLimits.Text = five == null && week == null ? T("claude.limits.none")
+                : T("claude.limits.value", five?.Percent.ToString("0") ?? "—", week?.Percent.ToString("0") ?? "—");
+        }
+        if (_stateHeadset != null) _stateHeadset.Text = BatteryText(_host.HeadsetBattery);
+        if (_stateMouse != null) _stateMouse.Text = BatteryText(_host.MouseBattery);
         if (_weatherNow != null) _weatherNow.Text = _host.WeatherStatus;
     }
+
+    static string BatteryText(Sources.Battery? b) =>
+        b == null ? T("bats.none") : T(b.Charging ? "bats.charging" : "bats.value", b.Percent);
 
     // ---- разделы виджетов -------------------------------------------------
 
@@ -655,7 +727,7 @@ public sealed partial class MainWindow : Window
         int selected = -1;
         foreach (var (name, hex) in WidgetOptions.Palette)
         {
-            box.Items.Add(new Swatch(name, new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex))));
+            box.Items.Add(new Swatch(T(name), new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex))));
             if (string.Equals(hex, current, StringComparison.OrdinalIgnoreCase)) selected = box.Items.Count - 1;
         }
         box.SelectedIndex = selected;
@@ -668,7 +740,7 @@ public sealed partial class MainWindow : Window
             WidgetOptions.Edit(_settings, id).Color = WidgetOptions.Palette[box.SelectedIndex].Hex;
             WidgetEdited();
         };
-        return Ui.Labeled("Цвет", box, help ?? "Цвет метки, кольца, полос и графика карточки. Текст на панели остаётся белым.");
+        return Ui.Labeled(T("color"), box, help ?? T("color.note"));
     }
 
     UIElement ColorOnlyPage(string id, string title, string note) =>
@@ -681,27 +753,27 @@ public sealed partial class MainWindow : Window
         return Scroll(Stack(Card(
             Ui.Header(title),
             ColorPicker(id),
-            Ui.Combo("График в большой карточке", charts, WidgetOptions.Chart(_settings, id),
-                     c => c == "temp" ? "Температура" : "Загрузка", c =>
+            Ui.Combo(T("hw.chart"), charts, WidgetOptions.Chart(_settings, id),
+                     c => T(c == "temp" ? "hw.chart.temp" : "hw.chart.load"), c =>
             {
                 if (_rebuildingUi) return;
                 WidgetOptions.Edit(_settings, id).Chart = c;
                 WidgetEdited();
-            }, "Компактная карточка на игровом экране всегда показывает температуру."),
-            Ui.Slider("Порог «горячо»", WidgetOptions.Warn(_settings, id), 60, 100, 1, v =>
+            }, T("hw.chart.note")),
+            Ui.Slider(T("hw.warn"), WidgetOptions.Warn(_settings, id), 60, 100, 1, v =>
             {
                 if (_rebuildingUi) return;
                 WidgetOptions.Edit(_settings, id).Warn = v;
                 WidgetEdited();
-            }, " °C", "С этой температуры кольцо становится жёлтым. Цифры остаются белыми: красный и жёлтый текст на тёмном фоне читается хуже."),
-            Ui.Check(id == "cpu" ? "Температура CCD под основной" : "Горячая точка под основной температурой",
+            }, T("unit.c"), T("hw.warn.note")),
+            Ui.Check(T(id == "cpu" ? "hw.secondary.cpu" : "hw.secondary.gpu"),
                      WidgetOptions.ShowSecondary(_settings, id), v =>
             {
                 if (_rebuildingUi) return;
                 WidgetOptions.Edit(_settings, id).HideSecondary = !v;
                 WidgetEdited();
             }),
-            Ui.Check("Модель в заголовке карточки", WidgetOptions.ShowModel(_settings, id), v =>
+            Ui.Check(T("hw.model"), WidgetOptions.ShowModel(_settings, id), v =>
             {
                 if (_rebuildingUi) return;
                 WidgetOptions.Edit(_settings, id).HideModel = !v;
@@ -717,99 +789,135 @@ public sealed partial class MainWindow : Window
 
         var items = new List<UIElement>
         {
-            Ui.Header("Игра"),
-            ColorPicker("fps", "Цвет графика."),
-            Ui.Combo("График", new[] { "ft", "fps" }, fps ? "fps" : "ft",
-                     c => c == "fps" ? "FPS за 5 минут" : "Время кадра за 30 секунд", c =>
+            Ui.Header(T("nav.game")),
+            ColorPicker("fps", T("game.color.note")),
+            Ui.Combo(T("game.chart"), new[] { "ft", "fps" }, fps ? "fps" : "ft",
+                     c => T(c == "fps" ? "game.chart.fps" : "game.chart.ft"), c =>
             {
                 if (_rebuildingUi) return;
                 WidgetOptions.Edit(_settings, "fps").Chart = c;
                 WidgetEdited();
                 ShowPage(_page);   // ползунок верха шкалы свой у каждого графика
-            }, "Время кадра показывает каждый фриз отдельным пиком. FPS за несколько минут показывает, как держится частота кадров в целом."),
-            Ui.Check("Шкала по наибольшему значению", dynamic, v =>
+            }, T("game.chart.note")),
+            Ui.Check(T("game.dynamic"), dynamic, v =>
             {
                 if (_rebuildingUi) return;
                 WidgetOptions.Edit(_settings, "fps").DynamicScale = v;
                 WidgetEdited();
                 ShowPage(_page);
-            }, "Верх шкалы подстраивается под наибольшее значение на графике. Без галки верх задаётся ползунком ниже, и график разных игр сравним между собой.")
+            }, T("game.dynamic.note"))
         };
 
         if (!dynamic)
             items.Add(fps
-                ? Ui.Slider("Верх шкалы FPS", WidgetOptions.FpsMax(_settings), 30, 360, 5, v =>
+                ? Ui.Slider(T("game.fpsmax"), WidgetOptions.FpsMax(_settings), 30, 360, 5, v =>
                   {
                       if (_rebuildingUi) return;
                       WidgetOptions.Edit(_settings, "fps").FpsMax = v;
                       WidgetEdited();
-                  }, "", "Обычно ставится частота обновления монитора: выше неё кадры всё равно не видны.")
-                : Ui.Slider("Верх шкалы времени кадра", WidgetOptions.FrameMax(_settings), 20, 100, 5, v =>
+                  }, "", T("game.fpsmax.note"))
+                : Ui.Slider(T("game.ftmax"), WidgetOptions.FrameMax(_settings), 20, 100, 5, v =>
                   {
                       if (_rebuildingUi) return;
                       WidgetOptions.Edit(_settings, "fps").FrameMax = v;
                       WidgetEdited();
-                  }, " мс", "Кадры дольше этого значения упираются в верх графика. При 40 мс видны фризы до 25 кадров в секунду; на слабой игре шкалу стоит поднять."));
+                  }, T("unit.ms"), T("game.ftmax.note")));
 
-        return Scroll(Stack(Card(items.ToArray())));
+        _stateGame = Ui.Value();
+        items.Add(Ui.Readout(T("game.now"), _stateGame, T("game.now.note")));
+        var page = Scroll(Stack(Card(items.ToArray())));
+        RefreshState();
+        return page;
     }
 
     UIElement NetPage() => Scroll(Stack(Card(
-        Ui.Header("Сеть"),
-        ColorPicker("net", "Цвет приёма на графике и метки карточки. Отдача рисуется серым."),
-        Ui.Text("Адрес для пинга", _settings.PingHost, v =>
+        Ui.Header(T("nav.net")),
+        ColorPicker("net", T("net.color.note")),
+        Ui.Text(T("net.ping"), _settings.PingHost, v =>
         {
             if (_rebuildingUi) return;
             _settings.PingHost = v.Trim();
             Touch();
-        }, "Пинг до этого адреса раз в 2 секунды показывается в заголовке карточки. Пустое поле выключает пинг: это пакеты, уходящие с машины, и без спроса они не отправляются. Подойдёт адрес роутера или, например, 1.1.1.1."),
-        Ui.Slider("Порог трафика для условия", _settings.NetTriggerMBps, 0.5, 50, 0.5, v =>
+        }, T("net.ping.note")),
+        Ui.Slider(T("net.trigger"), _settings.NetTriggerMBps, 0.5, 50, 0.5, v =>
         {
             if (_rebuildingUi) return;
             _settings.NetTriggerMBps = v;
             Touch();
-        }, " МБ/с", "Сеть как виджет «по условию» выходит на своё место, когда приём и отдача вместе дольше 3 секунд выше порога, и держится 10 секунд после спада."),
-        Ui.Note("Скорость берётся из AIDA64 по первому сетевому адаптеру."))));
+        }, T("unit.mbps"), T("net.trigger.note")),
+        Ui.Note(T("net.note")))));
 
-    UIElement PlayerPage() => Scroll(Stack(Card(
-        Ui.Header("Плеер"),
-        ColorPicker("player", "Цвет полосы позиции трека."),
-        Ui.Slider("Держать после остановки", WidgetOptions.Hold(_settings), 1, 60, 1, v =>
-        {
-            if (_rebuildingUi) return;
-            WidgetOptions.Edit(_settings, "player").Hold = (int)v;
-            Touch();
-        }, " с", "Сколько плеер как виджет «по условию» остаётся на месте после паузы или остановки. Короткая задержка убирает карточку при переключении трека, длинная держит её на паузе."),
-        Ui.Check("Эквалайзер на фоне карточки", WidgetOptions.Equalizer(_settings), v =>
-        {
-            if (_rebuildingUi) return;
-            WidgetOptions.Edit(_settings, "player").HideEqualizer = !v;
-            WidgetEdited();
-        }, "Полупрозрачный спектр звука за названием трека, пока музыка играет. Звук снимается только в это время."),
-        Ui.Check("Пятно цвета обложки на фоне", WidgetOptions.Spot(_settings), v =>
-        {
-            if (_rebuildingUi) return;
-            WidgetOptions.Edit(_settings, "player").HideSpot = !v;
-            WidgetEdited();
-        }, "Пока музыка играет, за карточкой плеера светится пятно в цвет обложки и пульсирует в такт басам. Без эквалайзера пульсирует медленно и ровно."))));
-
-    // ---- раздел «Погода» --------------------------------------------------
-
-    UIElement WeatherPage()
+    UIElement PlayerPage()
     {
-        _weatherNow = Ui.Value(_host.WeatherStatus);
-        return Scroll(Stack(Card(
-            Ui.Header("Погода"),
-            Ui.Text("Город", _settings.WeatherCity, v =>
+        _stateMedia = Ui.Value();
+        var page = Scroll(Stack(Card(
+            Ui.Header(T("nav.player")),
+            ColorPicker("player", T("player.color.note")),
+            Ui.Slider(T("player.hold"), WidgetOptions.Hold(_settings), 1, 60, 1, v =>
             {
                 if (_rebuildingUi) return;
-                _settings.WeatherCity = v.Trim();
-                // запрос уходит, когда ввод остановился, а не на каждую букву
-                _weatherDelay.Stop();
-                _weatherDelay.Start();
+                WidgetOptions.Edit(_settings, "player").Hold = (int)v;
                 Touch();
-            }, "Город ищется в справочнике Open-Meteo, подходят названия на английском и на русском. Пустое поле убирает погоду с панели. Погода обновляется раз в 10 минут."),
-            Ui.Readout("Сейчас", _weatherNow))));
+            }, T("unit.s"), T("player.hold.note")),
+            Ui.Check(T("player.eq"), WidgetOptions.Equalizer(_settings), v =>
+            {
+                if (_rebuildingUi) return;
+                WidgetOptions.Edit(_settings, "player").HideEqualizer = !v;
+                WidgetEdited();
+            }, T("player.eq.note")),
+            Ui.Check(T("player.spot"), WidgetOptions.Spot(_settings), v =>
+            {
+                if (_rebuildingUi) return;
+                WidgetOptions.Edit(_settings, "player").HideSpot = !v;
+                WidgetEdited();
+            }, T("player.spot.note")),
+            Ui.Readout(T("player.now"), _stateMedia, T("player.now.note")))));
+        RefreshState();
+        return page;
+    }
+
+    // ---- раздел «Claude» --------------------------------------------------
+
+    UIElement ClaudePage()
+    {
+        _stateSessions = Ui.Value();
+        _stateLimits = Ui.Value();
+        var page = Scroll(Stack(Card(
+            Ui.Header(T("nav.claude")),
+            ColorPicker("claude", T("claude.color.note")),
+            Ui.Readout(T("claude.sessions"), _stateSessions, T("claude.sessions.note")),
+            Ui.Readout(T("claude.limits"), _stateLimits, T("claude.limits.note")))));
+        RefreshState();
+        return page;
+    }
+
+    // ---- раздел «Шапка» ---------------------------------------------------
+
+    /// <summary>The panel's header: the weather and the charge of the headset and the mouse.</summary>
+    UIElement HeaderPage()
+    {
+        _weatherNow = Ui.Value(_host.WeatherStatus);
+        _stateHeadset = Ui.Value();
+        _stateMouse = Ui.Value();
+        var page = Scroll(Stack(
+            Card(
+                Ui.Header(T("weather.header")),
+                Ui.Text(T("weather.city"), _settings.WeatherCity, v =>
+                {
+                    if (_rebuildingUi) return;
+                    _settings.WeatherCity = v.Trim();
+                    // запрос уходит, когда ввод остановился, а не на каждую букву
+                    _weatherDelay.Stop();
+                    _weatherDelay.Start();
+                    Touch();
+                }, T("weather.city.note")),
+                Ui.Readout(T("weather.now"), _weatherNow)),
+            Card(
+                Ui.Header(T("bats.header")),
+                Ui.Readout(T("bats.headset"), _stateHeadset, T("bats.headset.note")),
+                Ui.Readout(T("bats.mouse"), _stateMouse, T("bats.mouse.note")))));
+        RefreshState();
+        return page;
     }
 
     // ---- раздел «Диски» ---------------------------------------------------
@@ -827,9 +935,9 @@ public sealed partial class MainWindow : Window
         var sensors = _host.DiskSensorChoices();
         var sensorIds = new List<string> { "" };
         sensorIds.AddRange(sensors.Select(s => s.Id));
-        string SensorCaption(string id) => id.Length == 0 ? "Автоматически" : id + " — " + sensors.First(s => s.Id == id).Label;
+        string SensorCaption(string id) => id.Length == 0 ? T("disks.auto") : id + " — " + sensors.First(s => s.Id == id).Label;
 
-        var stack = Stack(Card(Ui.Header("Диски"), ColorPicker("disks", "Цвет полос заполнения и метки карточки."), Ui.Note("На панели помещаются четыре диска. Температура берётся из AIDA64: датчик подбирается по модели диска, а одинаковые модели различаются по порядку, поэтому здесь его можно выбрать вручную.")));
+        var stack = Stack(Card(Ui.Header(T("nav.disks")), ColorPicker("disks", T("disks.color.note")), Ui.Note(T("disks.note"))));
 
         foreach (var (letter, size) in fixedDrives)
         {
@@ -837,8 +945,8 @@ public sealed partial class MainWindow : Window
             string current = _settings.DiskSensors.TryGetValue(letter, out var s) && sensorIds.Contains(s) ? s : "";
 
             stack.Children.Add(Card(
-                Ui.Header($"{letter}:  {size:0} ГБ"),
-                Ui.Check("Показывать на панели", shown.Contains(letter), on =>
+                Ui.Header(T("disks.size", letter, size.ToString("0"))),
+                Ui.Check(T("disks.show"), shown.Contains(letter), on =>
                 {
                     if (_rebuildingUi) return;
                     var list = _settings.Disks.Count > 0 ? _settings.Disks.ToList() : shown.ToList();
@@ -848,7 +956,7 @@ public sealed partial class MainWindow : Window
                     _host.RefreshDisks();
                     Touch();
                 }),
-                Ui.Combo("Датчик температуры" + (current.Length == 0 && auto.Length > 0 ? $" (сейчас {auto})" : ""),
+                Ui.Combo(current.Length == 0 && auto.Length > 0 ? T("disks.sensor.now", auto) : T("disks.sensor"),
                          sensorIds, current, SensorCaption, id =>
                 {
                     if (_rebuildingUi) return;
@@ -871,14 +979,22 @@ public sealed partial class MainWindow : Window
         void ShowOtherCopy()
         {
             string? other = _settings.Autostart ? Autostart.OtherCopy() : null;
-            otherCopy.Text = other == null ? "" : "Запускается другая копия по адресу: " + other;
+            otherCopy.Text = other == null ? "" : T("general.autostart.other", other);
             otherCopy.Visibility = other == null ? Visibility.Collapsed : Visibility.Visible;
         }
         ShowOtherCopy();
 
         var behaviour = Card(
-            Ui.Header("Поведение"),
-            Ui.Check("Запускаться вместе с Windows", _settings.Autostart, v =>
+            Ui.Header(T("general.behaviour")),
+            Ui.Combo(T("general.language"), Loc.Available, _settings.Language, Loc.DisplayName, code =>
+            {
+                if (_rebuildingUi) return;
+                _settings.Language = code;
+                Touch();
+                // страница пересобирается после события списка: список сам входит в неё
+                Dispatcher.BeginInvoke(ApplyLanguage, DispatcherPriority.Input);
+            }, T("general.language.note")),
+            Ui.Check(T("general.autostart"), _settings.Autostart, v =>
             {
                 if (_rebuildingUi) return;
                 _settings.Autostart = v;
@@ -886,29 +1002,21 @@ public sealed partial class MainWindow : Window
                 Touch();
             }),
             otherCopy,
-            Ui.Check("Запускаться свёрнутой", _settings.StartMinimized,
+            Ui.Check(T("general.startmin"), _settings.StartMinimized,
                      v => { if (!_rebuildingUi) { _settings.StartMinimized = v; Touch(); } }),
-            Ui.Check("Сворачивать в трей", _settings.MinimizeToTray,
+            Ui.Check(T("general.tray"), _settings.MinimizeToTray,
                      v => { if (!_rebuildingUi) { _settings.MinimizeToTray = v; Touch(); } },
-                     "Крестик и сворачивание прячут окно в трей, панель продолжает работать. Выход — через меню значка в трее."));
-
-        var look = Card(
-            Ui.Header("Оформление"),
-            Ui.Check("Свечение колец и полос", _settings.Glow, v =>
-            {
-                if (_rebuildingUi) return;
-                _settings.Glow = v;
-                WidgetEdited();
-            }, "Мягкий ореол цвета виджета вокруг колец температуры и лимитов и вокруг полос."));
+                     T("general.tray.note")));
 
         var about = Card(
-            Ui.Header("О программе"),
-            Ui.Readout("Версия", Ui.Value(Version)),
-            Ui.Caption("Настройки и журнал"),
+            Ui.Header(T("about.header")),
+            Ui.Readout(T("about.version"), Ui.Value(Version)),
+            Ui.Caption(T("about.files")),
             Ui.PathLink(Path.Combine(Config.Folder, "config.json")),
-            Ui.PathLink(Path.Combine(Config.Folder, "MonitoringDisplay.log")));
+            Ui.PathLink(Path.Combine(Config.Folder, "MonitoringDisplay.log")),
+            Ui.PathLink(Loc.Directory));
 
-        return Scroll(Stack(behaviour, look, about));
+        return Scroll(Stack(behaviour, about));
     }
 
     // ---- правки -----------------------------------------------------------
@@ -923,14 +1031,23 @@ public sealed partial class MainWindow : Window
 
         _saved = _settings.Clone();
         _saved.Save();
-        Say("Настройки сохранены", 3000);
+        Say(T("status.saved"), 3000);
         Touch();
     }
 
     void CancelSettings()
     {
         bool cityChanged = _settings.WeatherCity != _saved.WeatherCity;
+        bool languageChanged = _settings.Language != _saved.Language;
+        bool panelLanguageChanged = _settings.PanelLanguage != _saved.PanelLanguage;
         _settings.CopyFrom(_saved);
+
+        if (panelLanguageChanged || languageChanged) _host.PanelLanguageChanged();
+        if (languageChanged)
+        {
+            Loc.Load(_settings.Language);
+            RetitleChrome();
+        }
 
         _host.ApplyScreen();
         _host.RefreshDisks();
@@ -938,6 +1055,7 @@ public sealed partial class MainWindow : Window
         if (cityChanged) { _weatherDelay.Stop(); _host.RestartWeather(); }
 
         RebuildSections();
+        if (languageChanged) ApplyCanvasVisibility();
         SyncPreview();
         Touch();
     }
@@ -959,8 +1077,8 @@ public sealed partial class MainWindow : Window
     {
         RefreshState();
         var screen = _host.Screen;
-        SayFromTick(screen == null ? "Экран панели не подключён"
-                    : _settings.PanelShown ? "Панель на экране " + screen.DisplayName : "Панель скрыта");
+        SayFromTick(screen == null ? T("status.noscreen")
+                    : _settings.PanelShown ? T("status.shown", screen.DisplayName) : T("status.hidden"));
     }
 
     void Say(string text, int holdMs = 0)

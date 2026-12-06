@@ -48,6 +48,12 @@ public sealed class Config
     /// <summary>Finer settings of each widget by its id (<see cref="WidgetOptions"/>).</summary>
     public Dictionary<string, WidgetStyle> Widgets { get; set; } = new();
 
+    /// <summary>Language of the settings window, the tray menu and the weather description (Docs/Локализация.md).</summary>
+    public string Language { get; set; } = "ru";
+
+    /// <summary>Language of the panel page: labels, units, the date. English by default: it is shorter, and space on the screen is what counts.</summary>
+    public string PanelLanguage { get; set; } = "en";
+
     /// <summary>A soft glow around the rings and bars in the colour of their widget.</summary>
     public bool Glow { get; set; } = true;
 

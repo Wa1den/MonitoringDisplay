@@ -41,11 +41,14 @@ public sealed class PanelView : WebView2
 
         DefaultBackgroundColor = System.Drawing.Color.Black;   // без белой вспышки до загрузки страницы
 
-        // обе копии страницы живут в одном окружении WebView2 и в одной папке данных
+        // Обе копии страницы живут в одном окружении WebView2 и в одной папке данных. Песочница
+        // держит её в своей папке: с общей папкой проба цеплялась к процессу браузера
+        // предыдущей пробы и теряла страницу, когда тот завершался.
         CreationProperties = new CoreWebView2CreationProperties
         {
-            UserDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                                          "MonitoringDisplay", sandbox ? "WebView2-sandbox" : "WebView2")
+            UserDataFolder = sandbox
+                ? Path.Combine(Config.Folder, "WebView2")
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MonitoringDisplay", "WebView2")
         };
 
         Loaded += async (_, _) => await InitAsync();
@@ -152,12 +155,17 @@ public sealed class PanelView : WebView2
         catch (Exception ex) { Log.Write("панель", "сообщение странице: " + ex.Message); }
     }
 
-    /// <summary>The page as a PNG, for checking a sandbox run without looking at the screen.</summary>
+    /// <summary>
+    /// The page as a PNG, for checking a sandbox run without looking at the screen. After the
+    /// browser process is gone the capture never completes, so it is given up after a few seconds:
+    /// otherwise the sandbox loop would hang and --exit-after would never fire.
+    /// </summary>
     public async Task SnapshotAsync(string file)
     {
         if (CoreWebView2 == null) return;
-        using var fs = File.Create(file);
-        await CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
+        var png = new MemoryStream();   // без using: брошенный снимок может дописать в поток позже
+        await CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, png).WaitAsync(TimeSpan.FromSeconds(4));
+        File.WriteAllBytes(file, png.ToArray());
     }
 
     Stream? OpenAsset(string path)

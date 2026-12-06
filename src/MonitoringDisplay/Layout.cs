@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
+using static MonitoringDisplay.Text.Loc;
+
 namespace MonitoringDisplay;
 
 /// <summary>Size of a place on the panel grid of six columns and two rows.</summary>
@@ -23,8 +25,14 @@ public sealed class SlotConfig
     public string Trigger { get; set; } = "";
 }
 
-/// <summary>A widget the panel can show, where it fits and what brings it forward.</summary>
-public sealed record WidgetInfo(string Id, string Title, SlotKind[] Fits, string? Condition);
+/// <summary>A widget the panel can show, where it fits and whether a condition brings it forward.</summary>
+public sealed record WidgetInfo(string Id, SlotKind[] Fits, bool HasCondition)
+{
+    public string Title => T("widget." + Id);
+
+    /// <summary>What brings the widget forward, in words for the window; null for a widget without a condition.</summary>
+    public string? Condition => HasCondition ? T("cond." + Id) : null;
+}
 
 /// <summary>
 /// The screens of the panel and what can stand in their places.
@@ -39,7 +47,7 @@ public static class Layouts
 
     public static readonly string[] Screens = { Main, Game };
 
-    public static string ScreenTitle(string screen) => screen == Game ? "Игровой" : "Основной";
+    public static string ScreenTitle(string screen) => T(screen == Game ? "screen.game" : "screen.main");
 
     public static IReadOnlyList<SlotKind> Geometry(string screen) => screen == Game
         ? new[] { SlotKind.Full, SlotKind.Small, SlotKind.Small, SlotKind.Small }
@@ -47,10 +55,10 @@ public static class Layouts
 
     public static string PlaceTitle(string screen, int index) => (screen, index) switch
     {
-        (Game, 0) => "Верхний ряд",
-        (Main, 0) => "Сверху слева",
-        (Main, 1) => "Сверху справа",
-        _ => (index - (screen == Game ? 1 : 2)) switch { 0 => "Снизу слева", 1 => "Снизу посередине", _ => "Снизу справа" }
+        (Game, 0) => T("place.top"),
+        (Main, 0) => T("place.topleft"),
+        (Main, 1) => T("place.topright"),
+        _ => T((index - (screen == Game ? 1 : 2)) switch { 0 => "place.bottomleft", 1 => "place.bottommiddle", _ => "place.bottomright" })
     };
 
     public static int Span(SlotKind kind) => kind switch { SlotKind.Full => 6, SlotKind.Wide => 3, _ => 2 };
@@ -62,14 +70,14 @@ public static class Layouts
     /// </summary>
     public static readonly WidgetInfo[] Widgets =
     {
-        new("cpu", "CPU", new[] { SlotKind.Wide, SlotKind.Small }, null),
-        new("gpu", "GPU", new[] { SlotKind.Wide, SlotKind.Small }, null),
-        new("fps", "Игра: FPS и время кадра", new[] { SlotKind.Full }, null),
-        new("mem", "Память", new[] { SlotKind.Small }, null),
-        new("disks", "Диски", new[] { SlotKind.Small }, null),
-        new("claude", "Claude", new[] { SlotKind.Wide, SlotKind.Small }, "сессия работает или ждёт ответа"),
-        new("player", "Плеер", new[] { SlotKind.Small }, "играет музыка"),
-        new("net", "Сеть", new[] { SlotKind.Small }, "трафик выше порога"),
+        new("cpu", new[] { SlotKind.Wide, SlotKind.Small }, false),
+        new("gpu", new[] { SlotKind.Wide, SlotKind.Small }, false),
+        new("fps", new[] { SlotKind.Full }, false),
+        new("mem", new[] { SlotKind.Small }, false),
+        new("disks", new[] { SlotKind.Small }, false),
+        new("claude", new[] { SlotKind.Wide, SlotKind.Small }, true),
+        new("player", new[] { SlotKind.Small }, true),
+        new("net", new[] { SlotKind.Small }, true),
     };
 
     public static WidgetInfo? Find(string id) => Widgets.FirstOrDefault(w => w.Id == id);
@@ -106,7 +114,7 @@ public static class Layouts
             {
                 var slot = i < have.Count && have[i] != null ? have[i] : defaults[screen][i];
                 string main = Fits(slot.Main, geometry[i]) ? slot.Main : defaults[screen][i].Main;
-                string trigger = Fits(slot.Trigger, geometry[i]) && Find(slot.Trigger)?.Condition != null ? slot.Trigger : "";
+                string trigger = Fits(slot.Trigger, geometry[i]) && Find(slot.Trigger)?.HasCondition == true ? slot.Trigger : "";
                 slots.Add(new SlotConfig { Main = main, Trigger = trigger });
             }
             result[screen] = slots;

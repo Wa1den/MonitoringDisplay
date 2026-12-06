@@ -8,7 +8,11 @@ using System.Threading.Tasks;
 
 namespace MonitoringDisplay.Sources;
 
-public sealed record Weather(double Temp, double Feels, string Text, string Icon, bool IsDay);
+/// <summary>The weather now; the description is a key of the strings, put into words in the program's language when shown.</summary>
+public sealed record Weather(double Temp, double Feels, string TextKey, int Code, string Icon, bool IsDay)
+{
+    public string Text => TextKey.Length > 0 ? MonitoringDisplay.Text.Loc.T(TextKey) : MonitoringDisplay.Text.Loc.T("weather.code", Code);
+}
 
 /// <summary>
 /// Weather from Open-Meteo, as in MiniDisplay: no key, no account. The city is resolved to
@@ -23,16 +27,16 @@ public sealed class WeatherSource
 
     static readonly Dictionary<int, (string Text, string Icon)> Wmo = new()
     {
-        [0] = ("Clear", "clear"), [1] = ("Mostly clear", "partly"), [2] = ("Partly cloudy", "partly"),
-        [3] = ("Overcast", "cloudy"), [45] = ("Fog", "fog"), [48] = ("Rime fog", "fog"),
-        [51] = ("Drizzle", "rain"), [53] = ("Drizzle", "rain"), [55] = ("Drizzle", "rain"),
-        [56] = ("Freezing drizzle", "rain"), [57] = ("Freezing drizzle", "rain"),
-        [61] = ("Light rain", "rain"), [63] = ("Rain", "rain"), [65] = ("Heavy rain", "rain"),
-        [66] = ("Freezing rain", "rain"), [67] = ("Freezing rain", "rain"),
-        [71] = ("Light snow", "snow"), [73] = ("Snow", "snow"), [75] = ("Heavy snow", "snow"), [77] = ("Snow grains", "snow"),
-        [80] = ("Showers", "rain"), [81] = ("Showers", "rain"), [82] = ("Heavy showers", "rain"),
-        [85] = ("Snow showers", "snow"), [86] = ("Snow showers", "snow"),
-        [95] = ("Thunderstorm", "storm"), [96] = ("Thunderstorm", "storm"), [99] = ("Thunderstorm", "storm"),
+        [0] = ("weather.clear", "clear"), [1] = ("weather.mostlyclear", "partly"), [2] = ("weather.partly", "partly"),
+        [3] = ("weather.overcast", "cloudy"), [45] = ("weather.fog", "fog"), [48] = ("weather.rime", "fog"),
+        [51] = ("weather.drizzle", "rain"), [53] = ("weather.drizzle", "rain"), [55] = ("weather.drizzle", "rain"),
+        [56] = ("weather.freezingdrizzle", "rain"), [57] = ("weather.freezingdrizzle", "rain"),
+        [61] = ("weather.lightrain", "rain"), [63] = ("weather.rain", "rain"), [65] = ("weather.heavyrain", "rain"),
+        [66] = ("weather.freezingrain", "rain"), [67] = ("weather.freezingrain", "rain"),
+        [71] = ("weather.lightsnow", "snow"), [73] = ("weather.snow", "snow"), [75] = ("weather.heavysnow", "snow"), [77] = ("weather.grains", "snow"),
+        [80] = ("weather.showers", "rain"), [81] = ("weather.showers", "rain"), [82] = ("weather.heavyshowers", "rain"),
+        [85] = ("weather.snowshowers", "snow"), [86] = ("weather.snowshowers", "snow"),
+        [95] = ("weather.storm", "storm"), [96] = ("weather.storm", "storm"), [99] = ("weather.storm", "storm"),
     };
 
     readonly string _city;
@@ -54,21 +58,23 @@ public sealed class WeatherSource
         using var doc = JsonDocument.Parse(await Http.GetStringAsync(url, token));
         var current = doc.RootElement.GetProperty("current");
         int code = current.GetProperty("weather_code").GetInt32();
-        var (text, icon) = Wmo.TryGetValue(code, out var known) ? known : ($"Code {code}", "cloudy");
+        var (text, icon) = Wmo.TryGetValue(code, out var known) ? known : ("", "cloudy");
 
         return new Weather(
             current.GetProperty("temperature_2m").GetDouble(),
             current.GetProperty("apparent_temperature").GetDouble(),
-            text, icon,
+            text, code, icon,
             current.GetProperty("is_day").GetInt32() != 0);
     }
 
     async Task<(double, double)> GeocodeAsync(CancellationToken token)
     {
-        string url = $"{GeocodeUrl}?name={Uri.EscapeDataString(_city)}&count=1";
+        // название места приходит на языке программы, если справочник его знает
+        string lang = MonitoringDisplay.Text.Loc.Language is "ru" or "en" ? "&language=" + MonitoringDisplay.Text.Loc.Language : "";
+        string url = $"{GeocodeUrl}?name={Uri.EscapeDataString(_city)}&count=1{lang}";
         using var doc = JsonDocument.Parse(await Http.GetStringAsync(url, token));
         if (!doc.RootElement.TryGetProperty("results", out var results) || results.GetArrayLength() == 0)
-            throw new InvalidOperationException("город не найден: " + _city);
+            throw new InvalidOperationException(MonitoringDisplay.Text.Loc.T("weather.notfound", _city));
 
         var top = results[0];
         string country = top.TryGetProperty("country", out var c) ? ", " + c.GetString() : "";
