@@ -239,18 +239,26 @@ public sealed class Host : IDisposable
     string _panelStringsFor = "";
     Dictionary<string, string> _panelStrings = new();
 
-    /// <summary>The page's strings in the panel's language, read again only when the language changes.</summary>
+    /// <summary>
+    /// The page's strings in the panel's language, read again only when a language changes. The
+    /// date goes in the program's language, like the weather (the user's decision), so the
+    /// dictionary carries that language's locale as "datelocale".
+    /// </summary>
     Dictionary<string, string> PanelStrings()
     {
-        if (_panelStringsFor != _config.PanelLanguage)
+        string key = _config.PanelLanguage + "|" + _config.Language;
+        if (_panelStringsFor != key)
         {
-            _panelStrings = Loc.PanelStrings(_config.PanelLanguage);
-            _panelStringsFor = _config.PanelLanguage;
+            _panelStrings = new Dictionary<string, string>(Loc.PanelStrings(_config.PanelLanguage))
+            {
+                ["datelocale"] = Loc.PanelStrings(_config.Language).GetValueOrDefault("locale", "en-GB")
+            };
+            _panelStringsFor = key;
         }
         return _panelStrings;
     }
 
-    /// <summary>The panel's language changed: every copy of the page gets its strings and redraws now.</summary>
+    /// <summary>A language changed: every copy of the page gets its strings and redraws now.</summary>
     public void PanelLanguageChanged()
     {
         foreach (var v in _views) if (v.Ready && v.IsVisible) v.Post(JsonSerializer.Serialize(new { T = PanelStrings() }));

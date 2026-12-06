@@ -846,7 +846,8 @@ function drawEq(levels){
 function tickClock(){
   const d = new Date();
   put(document.getElementById('clock'), d.toLocaleTimeString(tr('locale'), {hour: '2-digit', minute: '2-digit', hour12: false}));
-  const date = d.toLocaleDateString(tr('locale'), {weekday: 'long', day: 'numeric', month: 'long'});
+  // дата на языке программы, как погода; часы и прочие подписи на языке панели
+  const date = d.toLocaleDateString(TR.datelocale || tr('locale'), {weekday: 'long', day: 'numeric', month: 'long'});
   put(document.getElementById('date'), date.charAt(0).toUpperCase() + date.slice(1));
 }
 

@@ -380,7 +380,7 @@ public sealed partial class MainWindow : Window
         RetitleChrome();
         RebuildSections();
         ApplyCanvasVisibility();
-        _host.LayoutChanged();   // описание погоды на панели идёт на языке программы
+        _host.PanelLanguageChanged();   // погода и дата на панели идут на языке программы
     }
 
     // ---- разделы ----------------------------------------------------------
@@ -1042,7 +1042,7 @@ public sealed partial class MainWindow : Window
         bool panelLanguageChanged = _settings.PanelLanguage != _saved.PanelLanguage;
         _settings.CopyFrom(_saved);
 
-        if (panelLanguageChanged) _host.PanelLanguageChanged();
+        if (panelLanguageChanged || languageChanged) _host.PanelLanguageChanged();
         if (languageChanged)
         {
             Loc.Load(_settings.Language);
