@@ -132,6 +132,12 @@ public sealed partial class MainWindow : Window
             _saved.Save();
         };
         _host.SlotClicked += i => Dispatcher.BeginInvoke(() => SelectSlot(i, fromCanvas: true));
+        // место окна панели, как геометрия этого окна, пишется сразу, мимо «Применить»
+        _host.PanelMoved += (x, y) =>
+        {
+            foreach (var c in new[] { _settings, _saved }) { c.PanelX = x; c.PanelY = y; }
+            _saved.Save();
+        };
 
         _canvas = _host.CreatePreview();
         SetupChrome();
@@ -408,6 +414,8 @@ public sealed partial class MainWindow : Window
 
     void ShowPage(int index)
     {
+        // перемещение панели включается на одну расстановку и с уходом из раздела выключается
+        if (index != PanelSection && _host.MoveMode) _host.MoveMode = false;
         _page = index;
         bool was = _rebuildingUi;
         _rebuildingUi = true;
@@ -622,7 +630,31 @@ public sealed partial class MainWindow : Window
                     _host.ApplyScreen();
                     RefreshState();
                     Touch();
-                }, T("panel.screen.note"))),
+                }, T("panel.screen.note")),
+                Ui.Check(T("panel.fullscreen"), _settings.PanelFullscreen, v =>
+                {
+                    if (_rebuildingUi) return;
+                    _settings.PanelFullscreen = v;
+                    if (v) _host.MoveMode = false;
+                    _host.PlacePanel();
+                    Touch();
+                    ShowPage(_page);   // масштаб и перемещение доступны только окну
+                }, T("panel.fullscreen.note")),
+                Ui.Slider(T("panel.scale"), _settings.PanelScale, 15, 100, 5, v =>
+                {
+                    if (_rebuildingUi) return;
+                    _settings.PanelScale = v;
+                    _host.PlacePanel();
+                    Touch();
+                }, " %", T("panel.scale.note"), enabled: !_settings.PanelFullscreen),
+                Ui.Check(T("panel.topmost"), _settings.PanelTopmost, v =>
+                {
+                    if (_rebuildingUi) return;
+                    _settings.PanelTopmost = v;
+                    _host.PlacePanel();
+                    Touch();
+                }, T("panel.topmost.note"), enabled: !_settings.PanelFullscreen),
+                MoveButtons()),
             Card(
                 Ui.Header(T("state.header")),
                 Ui.Readout(T("state.panel"), _statePanel),
@@ -644,6 +676,31 @@ public sealed partial class MainWindow : Window
                 }, T("look.glow.note")))));
         RefreshState();
         return page;
+    }
+
+    /// <summary>
+    /// «Allow moving» and «Centre» for the windowed panel. The first switches the drag mode on
+    /// the panel itself; the place lands in the settings when a drag ends.
+    /// </summary>
+    UIElement MoveButtons()
+    {
+        bool windowed = !_settings.PanelFullscreen && _host.PanelOnScreen;
+        Button? move = null;
+        move = Ui.Btn(T(_host.MoveMode ? "panel.move.stop" : "panel.move"), () =>
+        {
+            _host.MoveMode = !_host.MoveMode;
+            move!.Content = T(_host.MoveMode ? "panel.move.stop" : "panel.move");
+        }, accent: _host.MoveMode, enabled: windowed);
+        var centre = Ui.Btn(T("panel.centre"), () =>
+        {
+            foreach (var c in new[] { _settings, _saved }) { c.PanelX = c.PanelY = null; }
+            _saved.Save();
+            _host.PlacePanel();
+        }, enabled: windowed);
+
+        var row = Ui.Row(move, centre, Ui.HelpIcon(T("panel.move.note")));
+        row.Margin = new Thickness(0, 8, 0, 4);
+        return row;
     }
 
     void ChooseScreenFromTray(MonitorInfo m)

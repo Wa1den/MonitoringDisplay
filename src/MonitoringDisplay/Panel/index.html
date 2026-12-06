@@ -225,6 +225,10 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .preview .card.sel{box-shadow:inset 0 0 0 6px #3987e5}
 .preview .card.trig{outline:4px dashed rgba(255,255,255,.35);outline-offset:-12px}
 .card{position:relative}
+
+/* перемещение окна панели: рамка с подсказкой поверх сцены, нажатие уходит программе */
+body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+  border:max(3px,.5vh) dashed rgba(255,255,255,.7);background:rgba(0,0,0,.45);color:#fff;font-size:7vh;font-weight:600;cursor:move;z-index:10}
 </style>
 </head>
 <body>
@@ -437,11 +441,17 @@ let TR = {};
 const EN = {locale: 'en-GB', player: 'Player', paused: '{0} · paused', nothing: 'nothing plays', nolimits: 'no limits',
   resets: 'resets {0}', working: 'working', waiting: 'waiting', idle: 'idle', now: 'now', min: '{0} min', hours: '{0} h',
   nosessions: 'no sessions', sessions: '{0} sessions', nogame: 'no game', noping: 'no ping', pingms: '{0} ms',
-  gb: 'GB', kbs: 'KB/s', mbs: 'MB/s', ago30s: '−30 s', ago5m: '−5 min'};
+  gb: 'GB', kbs: 'KB/s', mbs: 'MB/s', ago30s: '−30 s', ago5m: '−5 min', drag: 'Drag the panel with the mouse'};
 const tr = (k, ...a) => (TR[k] ?? EN[k] ?? k).replace(/\{(\d)\}/g, (_, i) => a[+i]);
 
 /// Новый словарь: подписи шаблонов переписываются, и раскладка строится заново из них.
+addEventListener('mousedown', e => {
+  if (e.button === 0 && document.body.classList.contains('moving') && window.chrome && window.chrome.webview)
+    window.chrome.webview.postMessage(JSON.stringify({drag: true}));
+});
+
 function applyStrings(){
+  document.body.dataset.drag = tr('drag');
   document.querySelectorAll('#pool [data-l]').forEach(e => e.textContent = tr(e.dataset.l));
   shown = '';
   tickClock();
@@ -860,6 +870,7 @@ function onMessage(m){
   if (m.P) P = m.P;
   if (m.W){ W = m.W; applyColors(); }
   if (m.FX){ FX = m.FX; document.body.classList.toggle('fx-glow', !!FX.glow); }
+  if ('MV' in m) document.body.classList.toggle('moving', !!m.MV);
   if (m.add) for (const k in m.add){ (H[k] = H[k] || []).push(m.add[k]); if (H[k].length > N) H[k].splice(0, H[k].length - N); }
   layout();
   renderHeader();

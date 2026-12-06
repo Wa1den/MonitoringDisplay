@@ -180,7 +180,53 @@ public static class Native
     [DllImport("user32.dll")]
     public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
 
-    public const uint SWP_NOACTIVATE = 0x0010, SWP_NOZORDER = 0x0004;
+    public const uint SWP_NOACTIVATE = 0x0010, SWP_NOZORDER = 0x0004, SWP_NOMOVE = 0x0002, SWP_NOSIZE = 0x0001;
+    public static readonly IntPtr HWND_TOPMOST = new(-1), HWND_NOTOPMOST = new(-2);
+
+    [DllImport("user32.dll")]
+    static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
+
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr hwnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetClassNameW(IntPtr hwnd, StringBuilder name, int max);
+
+    /// <summary>
+    /// Whether a taskbar lies above the window and overlaps it. The shell lowers the taskbar of
+    /// a screen that holds a fullscreen window, but after sleep it raised it again over the panel
+    /// (the user's report of 06.12.2026), so the panel checks this itself.
+    /// </summary>
+    public static bool TaskbarAbove(IntPtr hwnd)
+    {
+        if (!GetWindowRect(hwnd, out var me)) return false;
+        var name = new StringBuilder(64);
+        for (IntPtr h = GetWindow(hwnd, 3 /* GW_HWNDPREV */); h != IntPtr.Zero; h = GetWindow(h, 3))
+        {
+            name.Clear();
+            GetClassNameW(h, name, name.Capacity);
+            string cls = name.ToString();
+            if (cls != "Shell_TrayWnd" && cls != "Shell_SecondaryTrayWnd") continue;
+            if (!IsWindowVisible(h) || !GetWindowRect(h, out var r)) continue;
+            if (r.Left < me.Right && r.Right > me.Left && r.Top < me.Bottom && r.Bottom > me.Top) return true;
+        }
+        return false;
+    }
+
+    [DllImport("user32.dll")]
+    public static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    static extern short GetAsyncKeyState(int key);
+
+    /// <summary>Whether the left mouse button is held now, by its physical state.</summary>
+    public static bool LeftButtonDown() => (GetAsyncKeyState(GetSystemMetrics(23 /* SM_SWAPBUTTON */) != 0 ? 0x02 : 0x01) & 0x8000) != 0;
+
+    [DllImport("user32.dll")]
+    static extern int GetSystemMetrics(int index);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);

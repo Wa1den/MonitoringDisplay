@@ -130,6 +130,24 @@ public sealed class Host : IDisposable
         _nextDisks = DateTime.MinValue;
     }
 
+    /// <summary>The windowed panel was dragged to a new offset from its screen's corner.</summary>
+    public event Action<int, int>? PanelMoved;
+
+    /// <summary>
+    /// The windowed panel can be dragged with the mouse: the page shows a frame with a hint and
+    /// reports a press, and the window starts the system move. Not saved: it is switched on for
+    /// one arrangement and off again.
+    /// </summary>
+    public bool MoveMode
+    {
+        get => _moveMode;
+        set { _moveMode = value; Resend(); }
+    }
+    bool _moveMode;
+
+    /// <summary>The size, place or z-order of the panel changed in the settings.</summary>
+    public void PlacePanel() => _window.Place();
+
     public void ReloadPage()
     {
         foreach (var v in _views) v.Reload();
@@ -213,7 +231,8 @@ public sealed class Host : IDisposable
         PanelView.Covers = _media.Cover;
         _ping = new PingSource(() => _config.PingHost);
         _claude = new ClaudeSource(options.Sandbox ? Path.Combine(Config.Folder, "usage.json") : null);
-        _window = new PanelWindow(options.Sandbox, options.PanelDir);
+        _window = new PanelWindow(config, options.Sandbox, options.PanelDir);
+        _window.Moved += (x, y) => PanelMoved?.Invoke(x, y);
         AddView(_window.View);
         _eqTimer.Tick += (_, _) => EqTick();
 
@@ -355,6 +374,7 @@ public sealed class Host : IDisposable
                 using var doc = JsonDocument.Parse(text);
                 if (view.IsPreview && doc.RootElement.TryGetProperty("slot", out var slot)) SlotClicked?.Invoke(slot.GetInt32());
                 if (doc.RootElement.TryGetProperty("eq", out var eq)) WantEqualizer(view, eq.GetBoolean());
+                if (!view.IsPreview && _moveMode && doc.RootElement.TryGetProperty("drag", out _)) _window.BeginDrag();
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException) { }
         }
@@ -383,11 +403,13 @@ public sealed class Host : IDisposable
         if (extra != null) foreach (var (k, v) in extra) msg[k] = v;
         msg["FX"] = new { glow = _config.Glow, spot = WidgetOptions.Spot(_config), eq = WidgetOptions.Equalizer(_config) };
         if (view.IsPreview) msg["P"] = new { screen = PreviewScreen, sel = PreviewSelected, force = PreviewTriggers };
+        else msg["MV"] = _moveMode && !_config.PanelFullscreen;
         view.Post(JsonSerializer.Serialize(msg));
     }
 
     void Tick()
     {
+        _window.KeepAboveTaskbar();
         _aida.Refresh();
         var a = _aida;
         var s = new Dictionary<string, object?>();

@@ -26,6 +26,22 @@ public sealed class Config
     public string ScreenModel { get; set; } = "";
     public string ScreenDevice { get; set; } = "";
 
+    /// <summary>The panel covers its whole screen; otherwise it is a window of <see cref="PanelScale"/> on it.</summary>
+    public bool PanelFullscreen { get; set; } = true;
+
+    /// <summary>Width of the windowed panel, in percent of the screen's width; the height follows 16:9.</summary>
+    public double PanelScale { get; set; } = 40;
+
+    /// <summary>The windowed panel over other windows.</summary>
+    public bool PanelTopmost { get; set; }
+
+    /// <summary>
+    /// Offset of the windowed panel from the corner of its screen, in pixels; empty centres it.
+    /// Set by dragging and saved at once, like the window geometry.
+    /// </summary>
+    public int? PanelX { get; set; }
+    public int? PanelY { get; set; }
+
     /// <summary>City for Open-Meteo; empty hides the weather.</summary>
     public string WeatherCity { get; set; } = "";
 
@@ -105,6 +121,7 @@ public sealed class Config
     {
         var copy = c.Clone();
         copy.WindowLeft = copy.WindowTop = null;
+        copy.PanelX = copy.PanelY = null;
         copy.WindowWidth = copy.WindowHeight = 0;
         copy.PanelShown = false;
         copy.ShowCanvas = false;
