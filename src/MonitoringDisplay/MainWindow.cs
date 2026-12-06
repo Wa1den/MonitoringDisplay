@@ -853,8 +853,20 @@ public sealed partial class MainWindow : Window
                 if (_rebuildingUi) return;
                 WidgetOptions.Edit(_settings, id).HideModel = !v;
                 WidgetEdited();
-            })), SensorsCard(id)));
+            }),
+            AxisCheck(id, false, "hw.axis"),
+            AxisCheck(id, true, "hw.axis.mini")), SensorsCard(id)));
     }
+
+    /// <summary>Numbers on the vertical scale of the widget's chart, in the large card or in a small place.</summary>
+    UIElement AxisCheck(string id, bool mini, string key) =>
+        Ui.Check(T(key), WidgetOptions.Axis(_settings, id, mini), v =>
+        {
+            if (_rebuildingUi) return;
+            var style = WidgetOptions.Edit(_settings, id);
+            if (mini) style.AxisMini = v; else style.Axis = v;
+            WidgetEdited();
+        }, T("axis.note"));
 
     /// <summary>
     /// Which AIDA64 sensors the card reads: for the GPU first the adapter, then the values that
@@ -1009,6 +1021,8 @@ public sealed partial class MainWindow : Window
                       WidgetOptions.Edit(_settings, "fps").FrameMax = v;
                       WidgetEdited();
                   }, T("unit.ms"), T("game.ftmax.note")));
+
+        items.Add(AxisCheck("fps", false, "game.axis"));
 
         _stateGame = Ui.Value();
         items.Add(Ui.Readout(T("game.now"), _stateGame, T("game.now.note")));

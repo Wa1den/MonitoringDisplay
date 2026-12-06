@@ -310,7 +310,8 @@ public sealed class Host : IDisposable
     /// <summary>
     /// The page's strings in the panel's language, read again only when a language changes. The
     /// date goes in the program's language, like the weather (the user's decision), so the
-    /// dictionary carries that language's locale as "datelocale".
+    /// dictionary carries that language's locale as "datelocale". The canvas tooltips ("tip.*")
+    /// are read in the settings window, so they too come in the program's language.
     /// </summary>
     Dictionary<string, string> PanelStrings()
     {
@@ -321,6 +322,9 @@ public sealed class Host : IDisposable
             {
                 ["datelocale"] = Loc.PanelStrings(_config.Language).GetValueOrDefault("locale", "en-GB")
             };
+            // подсказки холста видны в окне настроек, поэтому они на языке программы
+            foreach (var kv in Loc.Table(_config.Language).Where(kv => kv.Key.StartsWith("tip.")))
+                _panelStrings[kv.Key] = kv.Value;
             _panelStringsFor = key;
         }
         return _panelStrings;
