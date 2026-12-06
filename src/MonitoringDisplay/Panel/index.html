@@ -243,18 +243,7 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
       <div class="wxT" id="wxT"></div>
       <div class="wxD" id="wxD"></div>
     </div>
-    <div class="bats">
-      <div class="bat" id="batHeadset">
-        <svg viewBox="0 0 24 24" fill="none" stroke="#c3c2b7" stroke-width="1.6"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>
-        <span></span>
-        <svg class="bolt" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
-      </div>
-      <div class="bat" id="batMouse">
-        <svg viewBox="0 0 24 24" fill="none" stroke="#c3c2b7" stroke-width="1.6"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v6"/></svg>
-        <span></span>
-        <svg class="bolt" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
-      </div>
-    </div>
+    <div class="bats" id="bats"></div>
     <div class="clock" id="clock"></div>
   </header>
 
@@ -600,15 +589,25 @@ function renderHeader(){
     put(document.getElementById('wxD'), w.text);
   }
 
-  const bats = S.bats || {};
-  [['batHeadset', bats.headset], ['batMouse', bats.mouse]].forEach(([id, b]) => {
-    const el = document.getElementById(id);
-    el.classList.toggle('nodata', !b);
-    el.classList.toggle('low', !!b && b.pct > 0 && b.pct < 20);
-    putHtml(el.querySelector('span'), b ? `${fmt(b.pct)}<small>%</small>` : '—');
-    el.querySelector('.bolt').style.display = b && b.charging ? '' : 'none';
-  });
+  // заряд: список от программы, у каждого устройства значок по виду; разметка меняется, только если изменилась
+  const bats = Array.isArray(S.bats) ? S.bats : [];
+  putHtml(document.getElementById('bats'), bats.map(b => {
+    const low = b.p != null && b.p > 0 && b.p < 20;
+    return `<div class="bat${low ? ' low' : ''}${b.p == null ? ' nodata' : ''}">${BAT_ICONS[b.k] || BAT_ICONS.device}` +
+      `<span>${b.p == null ? '—' : fmt(b.p) + '<small>%</small>'}</span>${b.c ? BOLT : ''}</div>`;
+  }).join(''));
 }
+
+const BAT_SVG = d => `<svg viewBox="0 0 24 24" fill="none" stroke="#c3c2b7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const BAT_ICONS = {
+  headset: BAT_SVG('<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/>'),
+  mouse: BAT_SVG('<rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v6"/>'),
+  keyboard: BAT_SVG('<rect x="2" y="6" width="20" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>'),
+  gamepad: BAT_SVG('<path d="M7 7h10a5 5 0 0 1 4.8 6.4l-1 3.3a2.5 2.5 0 0 1-4.3.8L15 16H9l-1.5 1.5a2.5 2.5 0 0 1-4.3-.8l-1-3.3A5 5 0 0 1 7 7z"/><path d="M8 10v3M6.5 11.5h3M16 11h.01M18 13h.01"/>'),
+  laptop: BAT_SVG('<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>'),
+  device: BAT_SVG('<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M22 11v2"/><path d="M6 10v4M9 10v4"/>'),
+};
+const BOLT = '<svg class="bolt" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>';
 
 const all = sel => grid.querySelectorAll(sel);
 // текст и разметка меняются, только если изменились: иначе каждую секунду пересчитывалась бы вся страница

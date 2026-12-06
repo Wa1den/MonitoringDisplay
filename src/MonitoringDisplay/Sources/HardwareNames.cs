@@ -11,9 +11,11 @@ namespace MonitoringDisplay.Sources;
 /// </summary>
 public static class HardwareNames
 {
-    public static (string Cpu, string Gpu) Read()
+    /// <summary>The processor and the graphics adapters, discrete ones first, as AIDA64 usually numbers them.</summary>
+    public static (string Cpu, string[] Gpus) Read()
     {
-        string cpu = "", gpu = "";
+        string cpu = "";
+        var gpus = new System.Collections.Generic.List<string>();
         try
         {
             using (var s = new ManagementObjectSearcher("SELECT Name FROM Win32_Processor"))
@@ -21,9 +23,11 @@ public static class HardwareNames
 
             using (var s = new ManagementObjectSearcher("SELECT Name FROM Win32_VideoController"))
             {
-                var names = s.Get().Cast<ManagementObject>().Select(o => o["Name"]?.ToString() ?? "").ToList();
-                gpu = names.FirstOrDefault(n => n.Contains("NVIDIA") || n.Contains("Radeon RX") || n.Contains("Arc"))
-                      ?? names.FirstOrDefault() ?? "";
+                // виртуальные адаптеры удалённого доступа и базовый драйвер карточкой не бывают
+                var names = s.Get().Cast<ManagementObject>().Select(o => o["Name"]?.ToString() ?? "")
+                             .Where(n => n.Length > 0 && !Regex.IsMatch(n, "Basic Render|Basic Display|Virtual|Remote Display|Parsec|Meta Virtual", RegexOptions.IgnoreCase))
+                             .ToList();
+                gpus.AddRange(names.OrderByDescending(n => n.Contains("NVIDIA") || n.Contains("Radeon RX") || n.Contains("Arc")));
             }
         }
         catch (Exception ex)
@@ -33,7 +37,6 @@ public static class HardwareNames
 
         // «AMD Ryzen 7 7800X3D 8-Core Processor» → «Ryzen 7 7800X3D»
         cpu = Regex.Replace(cpu, @"\(R\)|\(TM\)|\s+\d+-Core Processor|\s+Processor|^AMD\s+|^Intel\s+", "").Trim();
-        gpu = Regex.Replace(gpu, @"^NVIDIA\s+|^AMD\s+", "").Trim();
-        return (cpu, gpu);
+        return (cpu, gpus.Select(g => Regex.Replace(g, @"^NVIDIA\s+|^AMD\s+|^Intel\(R\)\s+", "").Trim()).ToArray());
     }
 }
