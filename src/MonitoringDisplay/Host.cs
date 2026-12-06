@@ -157,7 +157,11 @@ public sealed class Host : IDisposable
         {
             // Скрытая копия страницы (холст в свёрнутом окне, панель без экрана) данных не
             // получает и усыпляется, а показанная получает историю и значения заново.
-            if ((bool)e.NewValue) Catchup(view);
+            if ((bool)e.NewValue)
+            {
+                view.Resume();
+                Catchup(view);
+            }
             else
             {
                 WantEqualizer(view, false);
