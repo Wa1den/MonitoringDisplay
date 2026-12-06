@@ -37,6 +37,11 @@ public sealed class Host : IDisposable
     readonly PingSource _ping;
     readonly BatterySource _headset = new("HeadsetSwitch");
     readonly BatterySource _mouse = new("MouseKeep");
+    readonly DeviceBatterySource _devices = new();
+
+    /// <summary>When HeadsetSwitch and MouseKeep last gave a charge; from the start, so the header does not flicker at launch.</summary>
+    DateTime _headsetSeen = DateTime.UtcNow, _mouseSeen = DateTime.UtcNow;
+    static readonly TimeSpan AbsentAfter = TimeSpan.FromSeconds(10);
     readonly ClaudeSource _claude;
     readonly AudioSource _audio = new();
     readonly Spectrum _spectrum = new(EqBands);
@@ -73,7 +78,8 @@ public sealed class Host : IDisposable
     List<Disk> _diskList = new();
     DateTime _nextDisks;
     Weather? _weather;
-    (string Cpu, string Gpu) _names = ("", "");
+    (string Cpu, string[] Gpus) _names = ("", Array.Empty<string>());
+    readonly WindowsStats _win = new();
     MonitorInfo? _screen;
     DateTime _started = DateTime.Now;
     readonly Random _rnd = new();
@@ -93,6 +99,46 @@ public sealed class Host : IDisposable
     public MonitorInfo? Screen => _screen;
     public bool PanelOnScreen => _screen != null && _config.PanelShown;
     public int AidaCount => _aida.Values.Count;
+    public IReadOnlyDictionary<string, AidaValue> AidaValues => _aida.Values;
+
+    /// <summary>The model of AIDA64's adapter n, by the order of Windows adapters with discrete ones first.</summary>
+    public string GpuName(int n) => n >= 1 && n <= _names.Gpus.Length ? _names.Gpus[n - 1] : "";
+
+    /// <summary>The adapter the network speed was counted on at the last second.</summary>
+    public string? NetAdapterName => _win.NetName;
+
+    /// <summary>
+    /// What a widget's page lacks: values AIDA64 does not publish under the chosen ids (load and
+    /// memory never, Windows gives them), drives without a temperature sensor, no adapter for
+    /// the network, RTSS not running for the game.
+    /// </summary>
+    public IReadOnlyList<string> Missing(string widget)
+    {
+        var v = _aida.Values;
+        var list = new List<string>();
+        foreach (var value in Sensors.Needed(_config, widget))
+        {
+            bool has = value switch
+            {
+                "cpu.load" or "ram.used" => true,
+                "dimm" => v.Keys.Any(k => k.StartsWith("TDIMM")),
+                _ => v.ContainsKey(Sensors.Id(_config, value))
+            };
+            if (!has) list.Add(value);
+        }
+        if (widget == "disks")
+            foreach (var d in _diskList)
+                if (d.Sensor == null || !v.ContainsKey(d.Sensor)) list.Add("disk:" + d.Letter);
+        if (widget == "net" && _win.NetName == null) list.Add("net.adapter");
+        if (widget == "fps" && !RtssRunning()) list.Add("rtss");
+        return list;
+    }
+
+    static bool RtssRunning()
+    {
+        try { using var _ = System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting("RTSSSharedMemoryV2", System.IO.MemoryMappedFiles.MemoryMappedFileRights.Read); return true; }
+        catch { return false; }
+    }
     public string? GameName { get; private set; }
 
     /// <summary>The weather for the window, in the program's language at the moment it is asked.</summary>
@@ -109,6 +155,9 @@ public sealed class Host : IDisposable
     /// <summary>The last charge read from HeadsetSwitch and MouseKeep, for the header page.</summary>
     public Battery? HeadsetBattery { get; private set; }
     public Battery? MouseBattery { get; private set; }
+
+    /// <summary>Devices whose charge Windows reports, for the header page.</summary>
+    public IReadOnlyList<DeviceBattery> DeviceBatteries => _devices.Devices;
 
     /// <summary>Claude sessions and limits, for the Claude page.</summary>
     public IReadOnlyList<ClaudeSession> ClaudeSessions => _claude.Sessions;
@@ -129,6 +178,24 @@ public sealed class Host : IDisposable
         _disks.Rematch();
         _nextDisks = DateTime.MinValue;
     }
+
+    /// <summary>The windowed panel was dragged to a new offset from its screen's corner.</summary>
+    public event Action<int, int>? PanelMoved;
+
+    /// <summary>
+    /// The windowed panel can be dragged with the mouse: the page shows a frame with a hint and
+    /// reports a press, and the window starts the system move. Not saved: it is switched on for
+    /// one arrangement and off again.
+    /// </summary>
+    public bool MoveMode
+    {
+        get => _moveMode;
+        set { _moveMode = value; Resend(); }
+    }
+    bool _moveMode;
+
+    /// <summary>The size, place or z-order of the panel changed in the settings.</summary>
+    public void PlacePanel() => _window.Place();
 
     public void ReloadPage()
     {
@@ -213,7 +280,8 @@ public sealed class Host : IDisposable
         PanelView.Covers = _media.Cover;
         _ping = new PingSource(() => _config.PingHost);
         _claude = new ClaudeSource(options.Sandbox ? Path.Combine(Config.Folder, "usage.json") : null);
-        _window = new PanelWindow(options.Sandbox, options.PanelDir);
+        _window = new PanelWindow(config, options.Sandbox, options.PanelDir);
+        _window.Moved += (x, y) => PanelMoved?.Invoke(x, y);
         AddView(_window.View);
         _eqTimer.Tick += (_, _) => EqTick();
 
@@ -242,7 +310,8 @@ public sealed class Host : IDisposable
     /// <summary>
     /// The page's strings in the panel's language, read again only when a language changes. The
     /// date goes in the program's language, like the weather (the user's decision), so the
-    /// dictionary carries that language's locale as "datelocale".
+    /// dictionary carries that language's locale as "datelocale". The canvas tooltips ("tip.*")
+    /// are read in the settings window, so they too come in the program's language.
     /// </summary>
     Dictionary<string, string> PanelStrings()
     {
@@ -253,6 +322,9 @@ public sealed class Host : IDisposable
             {
                 ["datelocale"] = Loc.PanelStrings(_config.Language).GetValueOrDefault("locale", "en-GB")
             };
+            // подсказки холста видны в окне настроек, поэтому они на языке программы
+            foreach (var kv in Loc.Table(_config.Language).Where(kv => kv.Key.StartsWith("tip.")))
+                _panelStrings[kv.Key] = kv.Value;
             _panelStringsFor = key;
         }
         return _panelStrings;
@@ -293,7 +365,7 @@ public sealed class Host : IDisposable
         {
             _names = HardwareNames.Read();
             _disks.Discover();
-            Log.Write("железо", $"CPU «{_names.Cpu}», GPU «{_names.Gpu}»");
+            Log.Write("железо", $"CPU «{_names.Cpu}», GPU «{string.Join("», «", _names.Gpus)}»");
         });
 
         ApplyScreen();
@@ -301,6 +373,7 @@ public sealed class Host : IDisposable
         _timer.Start();
 
         RestartWeather();
+        _ = DeviceBatteryLoop(_cancel.Token);
         if (_options.Sandbox) _ = SandboxLoop(_cancel.Token);
     }
 
@@ -355,6 +428,7 @@ public sealed class Host : IDisposable
                 using var doc = JsonDocument.Parse(text);
                 if (view.IsPreview && doc.RootElement.TryGetProperty("slot", out var slot)) SlotClicked?.Invoke(slot.GetInt32());
                 if (doc.RootElement.TryGetProperty("eq", out var eq)) WantEqualizer(view, eq.GetBoolean());
+                if (!view.IsPreview && _moveMode && doc.RootElement.TryGetProperty("drag", out _)) _window.BeginDrag();
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException) { }
         }
@@ -383,45 +457,52 @@ public sealed class Host : IDisposable
         if (extra != null) foreach (var (k, v) in extra) msg[k] = v;
         msg["FX"] = new { glow = _config.Glow, spot = WidgetOptions.Spot(_config), eq = WidgetOptions.Equalizer(_config) };
         if (view.IsPreview) msg["P"] = new { screen = PreviewScreen, sel = PreviewSelected, force = PreviewTriggers };
+        else msg["MV"] = _moveMode && !_config.PanelFullscreen;
         view.Post(JsonSerializer.Serialize(msg));
     }
 
     void Tick()
     {
+        _window.KeepAboveTaskbar();
         _aida.Refresh();
         var a = _aida;
         var s = new Dictionary<string, object?>();
 
+        // значения карточек по датчикам из настроек (Sensors); без AIDA64 загрузку и память даёт Windows
+        double? N(string value) => a.Num(Sensors.Id(_config, value));
+        double? winLoad = _win.CpuLoad();   // каждую секунду, иначе разность времён набегала бы за паузу
+
         s["cpu.name"] = _names.Cpu;
-        s["gpu.name"] = _names.Gpu;
+        s["gpu.name"] = GpuName(_config.GpuIndex);
 
-        s["cpu.load"] = a.Num("SCPUUTI");
-        s["cpu.clock"] = a.Num("SCPUCLK") / 1000;
-        s["cpu.power"] = a.Num("PCPUPKG");
-        s["cpu.fan"] = a.Num("FCPU");
-        s["cpu.temp"] = a.Num("TCPU");
-        s["cpu.ccd"] = a.Num("TCCD1");
+        s["cpu.load"] = N("cpu.load") ?? winLoad;
+        s["cpu.clock"] = N("cpu.clock") / 1000;
+        s["cpu.power"] = N("cpu.power");
+        s["cpu.fan"] = N("cpu.fan");
+        s["cpu.temp"] = N("cpu.temp");
+        s["cpu.ccd"] = N("cpu.ccd");
 
-        s["gpu.load"] = a.Num("SGPU1UTI");
-        s["gpu.clock"] = a.Num("SGPU1CLK") / 1000;
-        s["gpu.power"] = a.Num("PGPU1");
-        s["gpu.fan"] = a.Num("FGPU1");
-        s["gpu.temp"] = a.Num("TGPU1");
-        s["gpu.hot"] = a.Num("TGPU1HOT");
+        s["gpu.load"] = N("gpu.load");
+        s["gpu.clock"] = N("gpu.clock") / 1000;
+        s["gpu.power"] = N("gpu.power");
+        s["gpu.fan"] = N("gpu.fan");
+        s["gpu.temp"] = N("gpu.temp");
+        s["gpu.hot"] = N("gpu.hot");
 
-        double? ramUsed = a.Num("SUSEDMEM"), ramFree = a.Num("SFREEMEM");
+        double? ramUsed = N("ram.used"), ramFree = N("ram.free");
+        if ((ramUsed == null || ramFree == null) && _win.Memory() is { } mem) (ramUsed, ramFree) = (mem.Used, mem.Total - mem.Used);
         s["ram.used"] = ramUsed / 1024;
         s["ram.total"] = ramUsed + ramFree is double rt ? Math.Round(rt / 1024) : null;
         s["dimm"] = a.Values.Where(kv => kv.Key.StartsWith("TDIMM")).OrderBy(kv => kv.Key).Select(kv => kv.Value.Number).ToArray();
 
-        double? vramUsed = a.Num("SUSEDVMEM"), vramFree = a.Num("SFREEVMEM");
+        double? vramUsed = N("vram.used"), vramFree = N("vram.free");
         s["vram.used"] = vramUsed / 1024;
         s["vram.total"] = vramUsed + vramFree is double vt ? Math.Round(vt / 1024) : null;
-        s["vram.temp"] = a.Num("TGPU1MEM");
-        s["vram.volt"] = a.Num("VGPU1");
+        s["vram.temp"] = N("vram.temp");
+        s["vram.volt"] = N("vram.volt");
 
-        // сеть: первый адаптер в AIDA64, КБ/с
-        double? down = a.Num("SNIC1DLRATE"), up = a.Num("SNIC1ULRATE");
+        // сеть: Windows по выбранному адаптеру, КБ/с
+        var (down, up) = _win.Net(_config.NetAdapter);
         s["net.down"] = down;
         s["net.up"] = up;
         s["net.ping"] = _ping.Ms;
@@ -447,14 +528,20 @@ public sealed class Host : IDisposable
             sessions = _claude.Sessions.Take(5).Select(x => new { name = x.Name, state = x.State, min = (int)(DateTime.UtcNow - x.Since).TotalMinutes }).ToArray(),
             count = _claude.Sessions.Count
         };
-        // заряд от HeadsetSwitch и MouseKeep; устройство без данных — прочерк в шапке
+        // Заряд в шапке: от HeadsetSwitch и MouseKeep, если включены, без данных прочерком; затем
+        // подключённые устройства, о которых знает Windows, кроме скрытых в настройках.
         var headset = HeadsetBattery = _headset.Read();
         var mouse = MouseBattery = _mouse.Read();
-        s["bats"] = new Dictionary<string, object?>
-        {
-            ["headset"] = headset == null ? null : new { pct = headset.Percent, charging = headset.Charging },
-            ["mouse"] = mouse == null ? null : new { pct = mouse.Percent, charging = mouse.Charging },
-        };
+        var now = DateTime.UtcNow;
+        if (headset != null) _headsetSeen = now;
+        if (mouse != null) _mouseSeen = now;
+        bool Shown(bool on, Battery? b, DateTime seen) => on && (b != null || !_config.HideAbsentBatteries || now - seen < AbsentAfter);
+        var bats = new List<object>();
+        if (Shown(_config.BatteryHeadset, headset, _headsetSeen)) bats.Add(new { k = "headset", p = headset?.Percent, c = headset?.Charging == true });
+        if (Shown(_config.BatteryMouse, mouse, _mouseSeen)) bats.Add(new { k = "mouse", p = mouse?.Percent, c = mouse?.Charging == true });
+        foreach (var d in _devices.Devices)
+            if (d.Connected && !_config.HiddenBatteries.Contains(d.Id)) bats.Add(new { k = d.Kind, p = (int?)d.Percent, c = d.Charging });
+        s["bats"] = bats;
 
         var track = _media.Current;
         s["media"] = track == null ? null : new
@@ -597,6 +684,16 @@ public sealed class Host : IDisposable
                 wait = TimeSpan.FromMinutes(2);
             }
             try { await Task.Delay(wait, token); } catch (OperationCanceledException) { return; }
+        }
+    }
+
+    /// <summary>Charge that Windows reports, read off the UI thread: walking the device tree takes a moment.</summary>
+    async Task DeviceBatteryLoop(CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            await Task.Run(_devices.Refresh);
+            try { await Task.Delay(TimeSpan.FromSeconds(30), token); } catch (OperationCanceledException) { return; }
         }
     }
 

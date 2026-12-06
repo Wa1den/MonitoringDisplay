@@ -26,6 +26,22 @@ public sealed class Config
     public string ScreenModel { get; set; } = "";
     public string ScreenDevice { get; set; } = "";
 
+    /// <summary>The panel covers its whole screen; otherwise it is a window of <see cref="PanelScale"/> on it.</summary>
+    public bool PanelFullscreen { get; set; } = true;
+
+    /// <summary>Width of the windowed panel, in percent of the screen's width; the height follows 16:9.</summary>
+    public double PanelScale { get; set; } = 40;
+
+    /// <summary>The windowed panel over other windows.</summary>
+    public bool PanelTopmost { get; set; }
+
+    /// <summary>
+    /// Offset of the windowed panel from the corner of its screen, in pixels; empty centres it.
+    /// Set by dragging and saved at once, like the window geometry.
+    /// </summary>
+    public int? PanelX { get; set; }
+    public int? PanelY { get; set; }
+
     /// <summary>City for Open-Meteo; empty hides the weather.</summary>
     public string WeatherCity { get; set; } = "";
 
@@ -35,6 +51,25 @@ public sealed class Config
     /// reports an NVMe serial in a form AIDA64 does not use.
     /// </summary>
     public Dictionary<string, string> DiskSensors { get; set; } = new();
+
+    /// <summary>The header shows the charge HeadsetSwitch and MouseKeep share, a dash while they do not run.</summary>
+    public bool BatteryHeadset { get; set; } = true;
+    public bool BatteryMouse { get; set; } = true;
+
+    /// <summary>The headset and the mouse leave the header after 10 s without data, instead of a dash.</summary>
+    public bool HideAbsentBatteries { get; set; } = true;
+
+    /// <summary>Devices whose charge Windows reports but the header does not show, by id (<see cref="Sources.DeviceBatterySource"/>).</summary>
+    public List<string> HiddenBatteries { get; set; } = new();
+
+    /// <summary>AIDA64 sensor chosen for a card value, e.g. "cpu.fan" → "FCPUOPT"; missing means the default (<see cref="MonitoringDisplay.Sensors"/>).</summary>
+    public Dictionary<string, string> SensorIds { get; set; } = new();
+
+    /// <summary>The AIDA64 adapter number the GPU card and video memory are read from.</summary>
+    public int GpuIndex { get; set; } = 1;
+
+    /// <summary>Windows id of the network adapter the speed is counted on; empty picks the one with the internet.</summary>
+    public string NetAdapter { get; set; } = "";
 
     /// <summary>Address to ping for the network card; empty switches the ping off.</summary>
     public string PingHost { get; set; } = "";
@@ -105,6 +140,7 @@ public sealed class Config
     {
         var copy = c.Clone();
         copy.WindowLeft = copy.WindowTop = null;
+        copy.PanelX = copy.PanelY = null;
         copy.WindowWidth = copy.WindowHeight = 0;
         copy.PanelShown = false;
         copy.ShowCanvas = false;
@@ -120,6 +156,8 @@ public sealed class Config
                 var config = JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath)) ?? new Config();
                 config.PanelLayout = Layouts.Normalize(config.PanelLayout);
                 config.Widgets ??= new();
+                config.HiddenBatteries ??= new();
+                config.SensorIds ??= new();
                 return config;
             }
         }

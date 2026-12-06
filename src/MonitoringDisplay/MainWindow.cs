@@ -34,6 +34,7 @@ public sealed partial class MainWindow : Window
 
     const int LayoutSection = 0;
     const int PanelSection = 1;
+    const int HeaderSection = 10;
     // раздел на каждый виджет панели, между общими «Раскладка», «Панель», «Шапка» и «Общее»
     static readonly string[] Sections =
         { "nav.layout", "nav.panel", "nav.cpu", "nav.gpu", "nav.game", "nav.mem", "nav.disks", "nav.net", "nav.player", "nav.claude", "nav.header", "nav.general" };
@@ -132,6 +133,12 @@ public sealed partial class MainWindow : Window
             _saved.Save();
         };
         _host.SlotClicked += i => Dispatcher.BeginInvoke(() => SelectSlot(i, fromCanvas: true));
+        // место окна панели, как геометрия этого окна, пишется сразу, мимо «Применить»
+        _host.PanelMoved += (x, y) =>
+        {
+            foreach (var c in new[] { _settings, _saved }) { c.PanelX = x; c.PanelY = y; }
+            _saved.Save();
+        };
 
         _canvas = _host.CreatePreview();
         SetupChrome();
@@ -408,9 +415,14 @@ public sealed partial class MainWindow : Window
 
     void ShowPage(int index)
     {
+        // перемещение панели включается на одну расстановку и с уходом из раздела выключается
+        if (index != PanelSection && _host.MoveMode) _host.MoveMode = false;
         _page = index;
         bool was = _rebuildingUi;
         _rebuildingUi = true;
+        _deviceSet = null;
+        _warnFor = null;
+        _builtWithAida = _host.AidaCount > 0;
         _weatherNow = _statePanel = _stateAida = _stateGame = _stateMedia = _stateHeadset = _stateMouse = _stateSessions = _stateLimits = null;
         _pageHost.Content = index switch
         {
@@ -419,7 +431,7 @@ public sealed partial class MainWindow : Window
             2 => TemperatureWidgetPage("cpu", "CPU"),
             3 => TemperatureWidgetPage("gpu", "GPU"),
             4 => GamePage(),
-            5 => ColorOnlyPage("mem", T("nav.mem"), T("mem.note")),
+            5 => Scroll(Stack(Warning("mem"), Card(Ui.Header(T("nav.mem")), ColorPicker("mem"), Ui.Note(T("mem.note"))))),
             6 => DisksPage(),
             7 => NetPage(),
             8 => PlayerPage(),
@@ -427,6 +439,7 @@ public sealed partial class MainWindow : Window
             10 => HeaderPage(),
             _ => GeneralPage()
         };
+        RefreshState();
         if (!was) Done();
     }
 
@@ -622,7 +635,31 @@ public sealed partial class MainWindow : Window
                     _host.ApplyScreen();
                     RefreshState();
                     Touch();
-                }, T("panel.screen.note"))),
+                }, T("panel.screen.note")),
+                Ui.Check(T("panel.fullscreen"), _settings.PanelFullscreen, v =>
+                {
+                    if (_rebuildingUi) return;
+                    _settings.PanelFullscreen = v;
+                    if (v) _host.MoveMode = false;
+                    _host.PlacePanel();
+                    Touch();
+                    ShowPage(_page);   // масштаб и перемещение доступны только окну
+                }, T("panel.fullscreen.note")),
+                Ui.Slider(T("panel.scale"), _settings.PanelScale, 15, 100, 5, v =>
+                {
+                    if (_rebuildingUi) return;
+                    _settings.PanelScale = v;
+                    _host.PlacePanel();
+                    Touch();
+                }, " %", T("panel.scale.note"), enabled: !_settings.PanelFullscreen),
+                Ui.Check(T("panel.topmost"), _settings.PanelTopmost, v =>
+                {
+                    if (_rebuildingUi) return;
+                    _settings.PanelTopmost = v;
+                    _host.PlacePanel();
+                    Touch();
+                }, T("panel.topmost.note"), enabled: !_settings.PanelFullscreen),
+                MoveButtons()),
             Card(
                 Ui.Header(T("state.header")),
                 Ui.Readout(T("state.panel"), _statePanel),
@@ -644,6 +681,31 @@ public sealed partial class MainWindow : Window
                 }, T("look.glow.note")))));
         RefreshState();
         return page;
+    }
+
+    /// <summary>
+    /// «Allow moving» and «Centre» for the windowed panel. The first switches the drag mode on
+    /// the panel itself; the place lands in the settings when a drag ends.
+    /// </summary>
+    UIElement MoveButtons()
+    {
+        bool windowed = !_settings.PanelFullscreen && _host.PanelOnScreen;
+        Button? move = null;
+        move = Ui.Btn(T(_host.MoveMode ? "panel.move.stop" : "panel.move"), () =>
+        {
+            _host.MoveMode = !_host.MoveMode;
+            move!.Content = T(_host.MoveMode ? "panel.move.stop" : "panel.move");
+        }, accent: _host.MoveMode, enabled: windowed);
+        var centre = Ui.Btn(T("panel.centre"), () =>
+        {
+            foreach (var c in new[] { _settings, _saved }) { c.PanelX = c.PanelY = null; }
+            _saved.Save();
+            _host.PlacePanel();
+        }, enabled: windowed);
+
+        var row = Ui.Row(move, centre, Ui.HelpIcon(T("panel.move.note")));
+        row.Margin = new Thickness(0, 8, 0, 4);
+        return row;
     }
 
     void ChooseScreenFromTray(MonitorInfo m)
@@ -689,7 +751,22 @@ public sealed partial class MainWindow : Window
         }
         if (_stateHeadset != null) _stateHeadset.Text = BatteryText(_host.HeadsetBattery);
         if (_stateMouse != null) _stateMouse.Text = BatteryText(_host.MouseBattery);
+        if (_deviceSet != null && _page == HeaderSection)
+        {
+            var devices = _host.DeviceBatteries;
+            if (string.Join("|", devices.Select(d => d.Id)) != _deviceSet) { ShowPage(_page); return; }   // устройство появилось или пропало
+            foreach (var d in devices)
+                if (_deviceRows.TryGetValue(d.Id, out var row))
+                    row.Text = d.Connected ? BatteryText(new Sources.Battery(d.Percent, d.Charging)) : T("bats.disconnected");
+        }
         if (_weatherNow != null) _weatherNow.Text = _host.WeatherStatus;
+        if (!_builtWithAida && _host.AidaCount > 0 && _page is 2 or 3) { ShowPage(_page); return; }
+        if (_warnFor != null && _warnBox != null && _warnText != null)
+        {
+            var missing = _host.Missing(_warnFor);
+            _warnBox.Visibility = missing.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            if (missing.Count > 0) _warnText.Text = WarningText(_warnFor, missing);
+        }
     }
 
     static string BatteryText(Sources.Battery? b) =>
@@ -743,14 +820,12 @@ public sealed partial class MainWindow : Window
         return Ui.Labeled(T("color"), box, help ?? T("color.note"));
     }
 
-    UIElement ColorOnlyPage(string id, string title, string note) =>
-        Scroll(Stack(Card(Ui.Header(title), ColorPicker(id), Ui.Note(note))));
 
     /// <summary>CPU and GPU: colour, what the chart shows, and the temperature at which the ring turns yellow.</summary>
     UIElement TemperatureWidgetPage(string id, string title)
     {
         var charts = new[] { "load", "temp" };
-        return Scroll(Stack(Card(
+        return Scroll(Stack(Warning(id), Card(
             Ui.Header(title),
             ColorPicker(id),
             Ui.Combo(T("hw.chart"), charts, WidgetOptions.Chart(_settings, id),
@@ -778,7 +853,131 @@ public sealed partial class MainWindow : Window
                 if (_rebuildingUi) return;
                 WidgetOptions.Edit(_settings, id).HideModel = !v;
                 WidgetEdited();
-            }))));
+            }),
+            AxisCheck(id, false, "hw.axis"),
+            AxisCheck(id, true, "hw.axis.mini")), SensorsCard(id)));
+    }
+
+    /// <summary>Numbers on the vertical scale of the widget's chart, in the large card or in a small place.</summary>
+    UIElement AxisCheck(string id, bool mini, string key) =>
+        Ui.Check(T(key), WidgetOptions.Axis(_settings, id, mini), v =>
+        {
+            if (_rebuildingUi) return;
+            var style = WidgetOptions.Edit(_settings, id);
+            if (mini) style.AxisMini = v; else style.Axis = v;
+            WidgetEdited();
+        }, T("axis.note"));
+
+    /// <summary>
+    /// Which AIDA64 sensors the card reads: for the GPU first the adapter, then the values that
+    /// differ between machines. Each drop-down shows the current reading next to every sensor,
+    /// since an id alone does not tell which fan is which.
+    /// </summary>
+    UIElement SensorsCard(string widget)
+    {
+        var items = new List<UIElement> { Ui.Header(T("sensors.header")) };
+        var values = _host.AidaValues;
+
+        if (widget == "gpu")
+        {
+            var indices = Sensors.GpuIndices(values).ToList();
+            if (!indices.Contains(_settings.GpuIndex)) indices.Add(_settings.GpuIndex);
+            indices.Sort();
+            string Caption(int n)
+            {
+                string name = _host.GpuName(n);
+                string temp = values.TryGetValue($"TGPU{n}", out var t) ? t.Text + " °C" : T("pick.absent");
+                return T("gpu.adapter.item", n, name.Length > 0 ? name : "—", temp);
+            }
+            items.Add(Ui.Combo(T("gpu.adapter"), indices, _settings.GpuIndex, Caption, n =>
+            {
+                if (_rebuildingUi) return;
+                _settings.GpuIndex = n;
+                WidgetEdited();
+                ShowPage(_page);   // у вентилятора «Авто» теперь другой датчик
+            }, T("gpu.adapter.note")));
+        }
+
+        foreach (var value in Sensors.Choosable[widget]) items.Add(SensorPicker(value));
+        return Card(items.ToArray());
+    }
+
+    UIElement SensorPicker(string value)
+    {
+        string kind = Sensors.KindOf(value);
+        var values = _host.AidaValues;
+        var ids = new List<string> { "" };
+        ids.AddRange(values.Where(kv => kv.Value.Kind == kind).Select(kv => kv.Key));
+        string current = _settings.SensorIds.GetValueOrDefault(value, "");
+        if (!ids.Contains(current)) ids.Add(current);
+
+        string Caption(string id)
+        {
+            string shown = id.Length == 0 ? Sensors.Default(_settings, value) : id;
+            string reading = values.TryGetValue(shown, out var v) ? $"{v.Label} — {v.Text}{Sensors.Unit(kind)}" : T("pick.absent");
+            return id.Length == 0 ? T("pick.auto", shown, reading) : $"{reading} ({id})";
+        }
+
+        return Ui.Combo(T("pick." + value), ids, current, Caption, id =>
+        {
+            if (_rebuildingUi) return;
+            if (id.Length == 0) _settings.SensorIds.Remove(value);
+            else _settings.SensorIds[value] = id;
+            WidgetEdited();
+        }, T("pick.note"));
+    }
+
+    // ---- предупреждение о нехватке данных -----------------------------------
+
+    /// <summary>
+    /// Whether the page was built with AIDA64 values at hand. Opened in the first second after
+    /// start it was not, and its sensor lists were empty; it is rebuilt once the values come.
+    /// </summary>
+    bool _builtWithAida;
+
+    string? _warnFor;
+    Border? _warnBox;
+    TextBlock? _warnText;
+
+    /// <summary>
+    /// A card at the top of a widget's page that names the data the widget lacks and where to
+    /// get it; hidden while nothing is missing, refreshed with the readouts every second.
+    /// </summary>
+    UIElement Warning(string widget)
+    {
+        _warnFor = widget;
+        _warnText = Ui.Value();
+        _warnText.TextWrapping = TextWrapping.Wrap;
+        _warnText.TextTrimming = TextTrimming.None;
+        var icon = new TextBlock
+        {
+            Text = "\uE7BA",
+            FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+            FontSize = 16,
+            Foreground = new SolidColorBrush(Color.FromRgb(0xFC, 0xE1, 0x00)),
+            Margin = new Thickness(0, 2, 12, 0),
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        var row = new DockPanel();
+        DockPanel.SetDock(icon, Dock.Left);
+        row.Children.Add(icon);
+        row.Children.Add(_warnText);
+        _warnBox = Card(row);
+        _warnBox.Visibility = Visibility.Collapsed;
+        return _warnBox;
+    }
+
+    string WarningText(string widget, IReadOnlyList<string> missing)
+    {
+        if (missing.Contains("rtss")) return T("warn.rtss");
+        if (missing.Contains("net.adapter")) return T("warn.net");
+        string Name(string m) =>
+            m.StartsWith("disk:") ? T("sensor.disk", m[5..])
+            : m == "dimm" ? T("sensor.dimm")
+            : $"{T("sensor." + m)} ({Sensors.Id(_settings, m)})";
+        string list = string.Join(", ", missing.Select(Name));
+        if (_host.AidaCount == 0) return T("warn.noaida", list);
+        return T(Sensors.Choosable.ContainsKey(widget) ? "warn.missing.pick" : widget == "disks" ? "warn.missing.disks" : "warn.missing", list);
     }
 
     /// <summary>The game card: colour, which chart, and how the top of its scale is set.</summary>
@@ -823,16 +1022,19 @@ public sealed partial class MainWindow : Window
                       WidgetEdited();
                   }, T("unit.ms"), T("game.ftmax.note")));
 
+        items.Add(AxisCheck("fps", false, "game.axis"));
+
         _stateGame = Ui.Value();
         items.Add(Ui.Readout(T("game.now"), _stateGame, T("game.now.note")));
-        var page = Scroll(Stack(Card(items.ToArray())));
+        var page = Scroll(Stack(Warning("fps"), Card(items.ToArray())));
         RefreshState();
         return page;
     }
 
-    UIElement NetPage() => Scroll(Stack(Card(
+    UIElement NetPage() => Scroll(Stack(Warning("net"), Card(
         Ui.Header(T("nav.net")),
         ColorPicker("net", T("net.color.note")),
+        NetAdapterPicker(),
         Ui.Text(T("net.ping"), _settings.PingHost, v =>
         {
             if (_rebuildingUi) return;
@@ -846,6 +1048,25 @@ public sealed partial class MainWindow : Window
             Touch();
         }, T("unit.mbps"), T("net.trigger.note")),
         Ui.Note(T("net.note")))));
+
+    /// <summary>The adapter the speed is counted on; «Auto» names the one it picked now.</summary>
+    UIElement NetAdapterPicker()
+    {
+        var adapters = Sources.WindowsStats.Adapters();
+        var ids = new List<string> { "" };
+        ids.AddRange(adapters.Select(a => a.Id));
+        if (!ids.Contains(_settings.NetAdapter)) ids.Add(_settings.NetAdapter);
+        string auto = Sources.WindowsStats.Pick("")?.Name ?? T("net.adapter.none");
+        string Caption(string id) =>
+            id.Length == 0 ? T("net.adapter.auto", auto)
+            : adapters.FirstOrDefault(a => a.Id == id) is { } a ? $"{a.Name} — {a.Description}" : T("net.adapter.gone");
+        return Ui.Combo(T("net.adapter"), ids, _settings.NetAdapter, Caption, id =>
+        {
+            if (_rebuildingUi) return;
+            _settings.NetAdapter = id;
+            Touch();
+        }, T("net.adapter.note"));
+    }
 
     UIElement PlayerPage()
     {
@@ -912,12 +1133,76 @@ public sealed partial class MainWindow : Window
                     Touch();
                 }, T("weather.city.note")),
                 Ui.Readout(T("weather.now"), _weatherNow)),
-            Card(
-                Ui.Header(T("bats.header")),
-                Ui.Readout(T("bats.headset"), _stateHeadset, T("bats.headset.note")),
-                Ui.Readout(T("bats.mouse"), _stateMouse, T("bats.mouse.note")))));
+            BatteryCard()));
         RefreshState();
         return page;
+    }
+
+    /// <summary>Device rows of the header page by id, and which devices the page was built with.</summary>
+    readonly Dictionary<string, TextBlock> _deviceRows = new();
+    string? _deviceSet;
+
+    /// <summary>
+    /// What the header shows of charge: HeadsetSwitch and MouseKeep each by its own box, then
+    /// every device Windows reports a level for, each with a box to hide it.
+    /// </summary>
+    UIElement BatteryCard()
+    {
+        _deviceRows.Clear();
+        var devices = _host.DeviceBatteries;
+        _deviceSet = string.Join("|", devices.Select(d => d.Id));
+
+        var items = new List<UIElement>
+        {
+            Ui.Header(T("bats.header")),
+            CheckWithValue(T("bats.headset"), _settings.BatteryHeadset, v =>
+            {
+                if (_rebuildingUi) return;
+                _settings.BatteryHeadset = v;
+                WidgetEdited();
+            }, T("bats.headset.note"), _stateHeadset!),
+            CheckWithValue(T("bats.mouse"), _settings.BatteryMouse, v =>
+            {
+                if (_rebuildingUi) return;
+                _settings.BatteryMouse = v;
+                WidgetEdited();
+            }, T("bats.mouse.note"), _stateMouse!),
+            Ui.Check(T("bats.hide"), _settings.HideAbsentBatteries, v =>
+            {
+                if (_rebuildingUi) return;
+                _settings.HideAbsentBatteries = v;
+                WidgetEdited();
+            }, T("bats.hide.note")),
+            Ui.Header(T("bats.windows"), T("bats.windows.note")),
+        };
+
+        if (devices.Count == 0) items.Add(Ui.Note(T("bats.windows.none")));
+        foreach (var d in devices)
+        {
+            var value = Ui.Value();
+            _deviceRows[d.Id] = value;
+            string id = d.Id;
+            items.Add(CheckWithValue(d.Name, !_settings.HiddenBatteries.Contains(id), v =>
+            {
+                if (_rebuildingUi) return;
+                _settings.HiddenBatteries.Remove(id);
+                if (!v) _settings.HiddenBatteries.Add(id);
+                WidgetEdited();
+            }, null, value));
+        }
+        return Card(items.ToArray());
+    }
+
+    /// <summary>A checkbox on the left and a live value on the right of the same row.</summary>
+    static UIElement CheckWithValue(string label, bool value, Action<bool> set, string? help, TextBlock current)
+    {
+        var row = new DockPanel();
+        current.VerticalAlignment = VerticalAlignment.Center;
+        current.Margin = new Thickness(12, 0, 0, 0);
+        DockPanel.SetDock(current, Dock.Right);
+        row.Children.Add(current);
+        row.Children.Add(Ui.Check(label, value, set, help));
+        return row;
     }
 
     // ---- раздел «Диски» ---------------------------------------------------
@@ -937,7 +1222,7 @@ public sealed partial class MainWindow : Window
         sensorIds.AddRange(sensors.Select(s => s.Id));
         string SensorCaption(string id) => id.Length == 0 ? T("disks.auto") : id + " — " + sensors.First(s => s.Id == id).Label;
 
-        var stack = Stack(Card(Ui.Header(T("nav.disks")), ColorPicker("disks", T("disks.color.note")), Ui.Note(T("disks.note"))));
+        var stack = Stack(Warning("disks"), Card(Ui.Header(T("nav.disks")), ColorPicker("disks", T("disks.color.note")), Ui.Note(T("disks.note"))));
 
         foreach (var (letter, size) in fixedDrives)
         {
