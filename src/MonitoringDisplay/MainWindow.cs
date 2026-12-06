@@ -1153,6 +1153,12 @@ public sealed partial class MainWindow : Window
                 _settings.BatteryMouse = v;
                 WidgetEdited();
             }, T("bats.mouse.note"), _stateMouse!),
+            Ui.Check(T("bats.hide"), _settings.HideAbsentBatteries, v =>
+            {
+                if (_rebuildingUi) return;
+                _settings.HideAbsentBatteries = v;
+                WidgetEdited();
+            }, T("bats.hide.note")),
             Ui.Header(T("bats.windows"), T("bats.windows.note")),
         };
 

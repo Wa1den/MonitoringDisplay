@@ -38,6 +38,10 @@ public sealed class Host : IDisposable
     readonly BatterySource _headset = new("HeadsetSwitch");
     readonly BatterySource _mouse = new("MouseKeep");
     readonly DeviceBatterySource _devices = new();
+
+    /// <summary>When HeadsetSwitch and MouseKeep last gave a charge; from the start, so the header does not flicker at launch.</summary>
+    DateTime _headsetSeen = DateTime.UtcNow, _mouseSeen = DateTime.UtcNow;
+    static readonly TimeSpan AbsentAfter = TimeSpan.FromSeconds(10);
     readonly ClaudeSource _claude;
     readonly AudioSource _audio = new();
     readonly Spectrum _spectrum = new(EqBands);
@@ -524,9 +528,13 @@ public sealed class Host : IDisposable
         // подключённые устройства, о которых знает Windows, кроме скрытых в настройках.
         var headset = HeadsetBattery = _headset.Read();
         var mouse = MouseBattery = _mouse.Read();
+        var now = DateTime.UtcNow;
+        if (headset != null) _headsetSeen = now;
+        if (mouse != null) _mouseSeen = now;
+        bool Shown(bool on, Battery? b, DateTime seen) => on && (b != null || !_config.HideAbsentBatteries || now - seen < AbsentAfter);
         var bats = new List<object>();
-        if (_config.BatteryHeadset) bats.Add(new { k = "headset", p = headset?.Percent, c = headset?.Charging == true });
-        if (_config.BatteryMouse) bats.Add(new { k = "mouse", p = mouse?.Percent, c = mouse?.Charging == true });
+        if (Shown(_config.BatteryHeadset, headset, _headsetSeen)) bats.Add(new { k = "headset", p = headset?.Percent, c = headset?.Charging == true });
+        if (Shown(_config.BatteryMouse, mouse, _mouseSeen)) bats.Add(new { k = "mouse", p = mouse?.Percent, c = mouse?.Charging == true });
         foreach (var d in _devices.Devices)
             if (d.Connected && !_config.HiddenBatteries.Contains(d.Id)) bats.Add(new { k = d.Kind, p = (int?)d.Percent, c = d.Charging });
         s["bats"] = bats;

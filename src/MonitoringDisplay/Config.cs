@@ -56,6 +56,9 @@ public sealed class Config
     public bool BatteryHeadset { get; set; } = true;
     public bool BatteryMouse { get; set; } = true;
 
+    /// <summary>The headset and the mouse leave the header after 10 s without data, instead of a dash.</summary>
+    public bool HideAbsentBatteries { get; set; } = true;
+
     /// <summary>Devices whose charge Windows reports but the header does not show, by id (<see cref="Sources.DeviceBatterySource"/>).</summary>
     public List<string> HiddenBatteries { get; set; } = new();
 

@@ -17,7 +17,7 @@ public sealed record DeviceBattery(string Id, string Name, string Kind, int Perc
 ///   mice and keyboards and hands-free headsets report it; wired devices and ones with their own
 ///   receiver usually do not. Whether the device is connected now is DEVPKEY_Device_IsConnected;
 ///   without it the device counts as connected.
-/// * game controllers through Windows.Gaming.Input;
+/// * wireless game controllers through Windows.Gaming.Input;
 /// * the laptop's own battery.
 ///
 /// Device nodes are walked through cfgmgr32, which takes a few milliseconds for the whole tree,
@@ -129,7 +129,13 @@ public sealed class DeviceBatterySource
         foreach (var pad in Windows.Gaming.Input.RawGameController.RawGameControllers)
         {
             n++;
+            // Проводной контроллер и приёмник в режиме Xbox 360 заряда не знают, а Windows отдаёт
+            // для них полный: 06.12.2026 приёмник 8BitDo (VID 2DC8) без включённого геймпада
+            // показывался как «Xbox 360 Controller for Windows 100 %». Берутся только
+            // беспроводные с батареей.
+            if (!pad.IsWireless) continue;
             var report = pad.TryGetBatteryReport();
+            if (report == null || report.Status == Windows.System.Power.BatteryStatus.NotPresent) continue;
             if (report?.RemainingCapacityInMilliwattHours is not int left || report.FullChargeCapacityInMilliwattHours is not int full || full <= 0)
                 continue;
             string name = string.IsNullOrWhiteSpace(pad.DisplayName) ? "Controller " + n : pad.DisplayName;
