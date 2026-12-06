@@ -54,11 +54,11 @@ public static class WidgetOptions
     /// panel was designed, plus two neutrals. Text on the panel stays white; the colour goes
     /// to the label mark, the ring, the bars and the chart.
     /// </summary>
-    public static readonly (string Name, string Hex)[] Palette =
+    public static readonly (string Key, string Hex)[] Palette =
     {
-        ("Синий", "#3987e5"), ("Зелёный", "#0ca30c"), ("Аква", "#199e70"), ("Фиолетовый", "#9085e9"),
-        ("Жёлтый", "#c98500"), ("Оранжевый", "#d95926"), ("Пурпурный", "#d55181"), ("Красный", "#e66767"),
-        ("Белый", "#f0efec"), ("Серый", "#c3c2b7"),
+        ("color.blue", "#3987e5"), ("color.green", "#0ca30c"), ("color.aqua", "#199e70"), ("color.violet", "#9085e9"),
+        ("color.yellow", "#c98500"), ("color.orange", "#d95926"), ("color.magenta", "#d55181"), ("color.red", "#e66767"),
+        ("color.white", "#f0efec"), ("color.grey", "#c3c2b7"),
     };
 
     static readonly Dictionary<string, string> DefaultColors = new()

@@ -268,9 +268,9 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
       <div class="right">
         <div class="stats">
           <div class="v"><span data-v="cpu.load"></span><small>%</small></div>
-          <div class="v"><span data-v="cpu.clock" data-d="2"></span><small>GHz</small></div>
-          <div class="v"><span data-v="cpu.power" data-d="1"></span><small>W</small></div>
-          <div class="v"><span data-v="cpu.fan"></span><small>RPM</small></div>
+          <div class="v"><span data-v="cpu.clock" data-d="2"></span><small data-l="ghz">GHz</small></div>
+          <div class="v"><span data-v="cpu.power" data-d="1"></span><small data-l="w">W</small></div>
+          <div class="v"><span data-v="cpu.fan"></span><small data-l="rpm">RPM</small></div>
         </div>
         <div class="plot" data-chart="cpu.load" data-min="0" data-max="100" data-grid="0,100" data-noy data-smooth="5" data-xl="" style="--c:var(--cpu)"></div>
       </div>
@@ -286,9 +286,9 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
       <div class="right">
         <div class="stats">
           <div class="v"><span data-v="gpu.load"></span><small>%</small></div>
-          <div class="v"><span data-v="gpu.clock" data-d="2"></span><small>GHz</small></div>
-          <div class="v"><span data-v="gpu.power" data-d="1"></span><small>W</small></div>
-          <div class="v"><span data-v="gpu.fan"></span><small>RPM</small></div>
+          <div class="v"><span data-v="gpu.clock" data-d="2"></span><small data-l="ghz">GHz</small></div>
+          <div class="v"><span data-v="gpu.power" data-d="1"></span><small data-l="w">W</small></div>
+          <div class="v"><span data-v="gpu.fan"></span><small data-l="rpm">RPM</small></div>
         </div>
         <div class="plot" data-chart="gpu.load" data-min="0" data-max="100" data-grid="0,100" data-noy data-smooth="5" data-xl="" style="--c:var(--gpu)"></div>
       </div>
@@ -301,7 +301,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
       <div class="gauge" data-gauge="cpu.temp" data-min="30" data-max="95" data-warn="85" style="--c:var(--cpu)">
         <div class="gv"><div class="n" data-v="cpu.temp"></div></div>
       </div>
-      <div class="lines">CCD <b><span data-v="cpu.ccd"></span>°</b><br><b data-v="cpu.clock" data-d="2"></b> GHz<br><b data-v="cpu.power"></b> W</div>
+      <div class="lines">CCD <b><span data-v="cpu.ccd"></span>°</b><br><b data-v="cpu.clock" data-d="2"></b> <span data-l="ghz">GHz</span><br><b data-v="cpu.power"></b> <span data-l="w">W</span></div>
     </div>
     <div class="plot" data-chart="cpu.temp" data-min="30" data-max="100" data-grid="30,65,100" data-noy data-smooth="5" data-xl="" data-bleed style="--c:var(--cpu)"></div>
   </section>
@@ -312,27 +312,27 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
       <div class="gauge" data-gauge="gpu.temp" data-min="30" data-max="95" data-warn="83" style="--c:var(--gpu)">
         <div class="gv"><div class="n" data-v="gpu.temp"></div></div>
       </div>
-      <div class="lines">hotspot <b><span data-v="gpu.hot"></span>°</b><br><b data-v="gpu.clock" data-d="2"></b> GHz<br><b data-v="gpu.power"></b> W</div>
+      <div class="lines"><span data-l="hotspot">hotspot</span> <b><span data-v="gpu.hot"></span>°</b><br><b data-v="gpu.clock" data-d="2"></b> <span data-l="ghz">GHz</span><br><b data-v="gpu.power"></b> <span data-l="w">W</span></div>
     </div>
     <div class="plot" data-chart="gpu.temp" data-min="30" data-max="100" data-grid="30,65,100" data-noy data-smooth="5" data-xl="" data-bleed style="--c:var(--gpu)"></div>
   </section>
 
   <section class="card" data-w="mem">
-    <div class="hd"><span class="lbl" style="--c:var(--mem)">Memory</span></div>
+    <div class="hd"><span class="lbl" style="--c:var(--mem)" data-l="mem">Memory</span></div>
     <div class="mrow">
-      <div class="t"><span>RAM</span><b><span data-v="ram.used" data-d="1"></span> <small>/ <span data-v="ram.total"></span> GB</small></b></div>
+      <div class="t"><span>RAM</span><b><span data-v="ram.used" data-d="1"></span> <small>/ <span data-v="ram.total"></span> <span data-l="gb">GB</span></small></b></div>
       <div class="bar" style="--c:var(--mem)"><i class="ramBar"></i></div>
       <div class="note dimm"></div>
     </div>
     <div class="mrow">
-      <div class="t"><span>VRAM</span><b><span data-v="vram.used" data-d="1"></span> <small>/ <span data-v="vram.total"></span> GB</small></b></div>
+      <div class="t"><span>VRAM</span><b><span data-v="vram.used" data-d="1"></span> <small>/ <span data-v="vram.total"></span> <span data-l="gb">GB</span></small></b></div>
       <div class="bar" style="--c:var(--gpu)"><i class="vramBar"></i></div>
-      <div class="note"><span data-v="vram.temp"></span>° · <span data-v="vram.volt" data-d="3"></span> V</div>
+      <div class="note"><span data-v="vram.temp"></span>° · <span data-v="vram.volt" data-d="3"></span> <span data-l="v">V</span></div>
     </div>
   </section>
 
   <section class="card" data-w="disks">
-    <div class="hd"><span class="lbl" style="--c:var(--ssd)">Storage</span></div>
+    <div class="hd"><span class="lbl" style="--c:var(--ssd)" data-l="disks">Storage</span></div>
     <div class="drives"></div>
   </section>
 
@@ -362,7 +362,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
         <div class="gauge" data-gauge="claude.h5" data-min="0" data-max="100" data-warn="90" data-stroke="13" style="--c:var(--ai)">
           <div class="gv"><div class="n"><span data-v="claude.h5"></span><small>%</small></div><div class="rs h5time"></div></div>
         </div>
-        <div class="cwk">week <b data-v="claude.wk"></b><b>%</b></div>
+        <div class="cwk"><span data-l="week">week</span> <b data-v="claude.wk"></b><b>%</b></div>
         <div class="cwk cwt wkresetShort"></div>
       </div>
       <div class="sess sessions" data-rows="5" data-time></div>
@@ -386,7 +386,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
   </section>
 
   <section class="card net" data-w="net">
-    <div class="hd"><span class="lbl" style="--c:var(--net)">Network</span><span class="r netPing"></span></div>
+    <div class="hd"><span class="lbl" style="--c:var(--net)" data-l="net">Network</span><span class="r netPing"></span></div>
     <div class="nrow">
       <div class="nv"><i style="color:var(--net)">↓</i><b class="netDown">—</b><small class="netDownU"></small></div>
       <div class="nv"><i style="color:var(--t2)">↑</i><b class="netUp">—</b><small class="netUpU"></small></div>
@@ -395,18 +395,18 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
   </section>
 
   <section class="card" data-w="fps">
-    <div class="hd"><span class="lbl" style="--c:var(--t1)">Game</span><span class="sub gameName"></span><span class="r gameTime"></span></div>
+    <div class="hd"><span class="lbl" style="--c:var(--t1)" data-l="game">Game</span><span class="sub gameName"></span><span class="r gameTime"></span></div>
     <div class="game">
       <div class="fpsBig"><b data-v="game.fps"></b><span>FPS</span></div>
       <div class="right">
         <div class="stats">
-          <div><div class="k">1% low</div><div class="v"><span data-v="game.low"></span></div></div>
-          <div><div class="k">Frame</div><div class="v"><span data-v="game.ft" data-d="1"></span><small>ms</small></div></div>
+          <div><div class="k" data-l="low">1% low</div><div class="v"><span data-v="game.low"></span></div></div>
+          <div><div class="k" data-l="frame">Frame</div><div class="v"><span data-v="game.ft" data-d="1"></span><small data-l="ms">ms</small></div></div>
           <div><div class="k">GPU</div><div class="v"><span data-v="gpu.load"></span><small>%</small></div></div>
           <div><div class="k">CPU</div><div class="v"><span data-v="cpu.load"></span><small>%</small></div></div>
           <div><div class="k">VRAM</div><div class="v"><span data-v="vram.used" data-d="1"></span><small>GB</small></div></div>
         </div>
-        <div class="plot" data-chart="ft" data-min="0" data-max="40" data-grid="0,20,40" data-unit="ms" data-xl="−30 s" style="--c:var(--fps)"></div>
+        <div class="plot" data-chart="ft" data-min="0" data-max="40" data-grid="0,20,40" data-unit="ms" data-xl="−30 s" data-xlk="ago30s" style="--c:var(--fps)"></div>
       </div>
     </div>
   </section>
@@ -431,6 +431,21 @@ let H = {};
 let L = {main: [{m: 'cpu'}, {m: 'gpu'}, {m: 'mem'}, {m: 'disks'}, {m: 'claude'}], game: [{m: 'fps'}, {m: 'cpu'}, {m: 'gpu'}, {m: 'mem'}]};
 let P = {screen: 'main', sel: -1, force: false};
 let W = {};   // настройки виджетов: цвет, график, порог, шкала
+// Подписи на языке панели: программа присылает их словарём (Loc.PanelStrings) перед первыми
+// значениями. Английский здесь — на случай страницы без программы: макет в браузере.
+let TR = {};
+const EN = {locale: 'en-GB', player: 'Player', paused: '{0} · paused', nothing: 'nothing plays', nolimits: 'no limits',
+  resets: 'resets {0}', working: 'working', waiting: 'waiting', idle: 'idle', now: 'now', min: '{0} min', hours: '{0} h',
+  nosessions: 'no sessions', sessions: '{0} sessions', nogame: 'no game', noping: 'no ping', pingms: '{0} ms',
+  gb: 'GB', kbs: 'KB/s', mbs: 'MB/s', ago30s: '−30 s', ago5m: '−5 min'};
+const tr = (k, ...a) => (TR[k] ?? EN[k] ?? k).replace(/\{(\d)\}/g, (_, i) => a[+i]);
+
+/// Новый словарь: подписи шаблонов переписываются, и раскладка строится заново из них.
+function applyStrings(){
+  document.querySelectorAll('#pool [data-l]').forEach(e => e.textContent = tr(e.dataset.l));
+  shown = '';
+  tickClock();
+}
 let FX = {glow: true, spot: true, eq: true};   // эффекты: свечение, пятно за плеером, эквалайзер
 let wantEq = null;   // что странице последний раз сказано о спектре
 let eqLevels = null;
@@ -501,7 +516,7 @@ function drawChart(el, raw, end){
   const W = el.clientWidth, Ht = el.clientHeight;
   if (W < 20 || Ht < 20) return;
   const b = +el.dataset.smooth || 1, smooth = b > 1;
-  const n = POINTS[el.dataset.chart.split(',')[0]] || N, xl = el.dataset.xl ?? '−10 min', noy = 'noy' in el.dataset;
+  const n = POINTS[el.dataset.chart.split(',')[0]] || N, xl = el.dataset.xlk ? tr(el.dataset.xlk) : (el.dataset.xl ?? ''), noy = 'noy' in el.dataset;
   const series = raw.map(d => bucketize(d, b, end, n));
   const all = series.flat().map(p => p[1]).filter(v => v != null);
   const min = +el.dataset.min;
@@ -544,7 +559,7 @@ function drawChart(el, raw, end){
     flush();
   });
 
-  if (xl) s += `<text x="${Lm}" y="${Ht - 2}">${xl}</text><text x="${W - R}" y="${Ht - 2}" text-anchor="end">now</text>`;
+  if (xl) s += `<text x="${Lm}" y="${Ht - 2}">${xl}</text><text x="${W - R}" y="${Ht - 2}" text-anchor="end">${tr('now')}</text>`;
   el.innerHTML = s + '</svg>';
 }
 
@@ -609,7 +624,7 @@ function renderCards(){
   setText('.dimm', (S.dimm || []).length ? 'DIMM ' + S.dimm.map(t => fmt(t) + '°').join(' · ') : '');
 
   const drives = (S.disks || []).map(d =>
-    `<div class="drive"><div class="t"><b>${d.l}:</b><span>${fmt(d.free)} GB</span><em>${fmt(d.temp)}°</em></div>` +
+    `<div class="drive"><div class="t"><b>${d.l}:</b><span>${fmt(d.free)} ${tr('gb')}</span><em>${fmt(d.temp)}°</em></div>` +
     `<div class="bar" style="--c:var(--ssd)"><i style="width:${d.total ? (1 - d.free / d.total) * 100 : 0}%"></i></div></div>`).join('');
   all('.drives').forEach(e => putHtml(e, drives));
 
@@ -617,12 +632,12 @@ function renderCards(){
   // остальное — ждёт ответа
   const c = S.claude || {};
   const noLimits = c.h5 == null && c.wk == null;
-  setText('.h5reset', noLimits ? 'no limits' : 'resets ' + (c.h5reset || '—'));
-  setText('.wkreset', noLimits ? '' : 'resets ' + (c.wkreset || '—'));
+  setText('.h5reset', noLimits ? tr('nolimits') : tr('resets', c.h5reset || '—'));
+  setText('.wkreset', noLimits ? '' : tr('resets', c.wkreset || '—'));
   setText('.wkresetShort', c.wkreset || '');
-  setText('.h5time', noLimits ? 'no limits' : (c.h5reset || ''));
+  setText('.h5time', noLimits ? tr('nolimits') : (c.h5reset || ''));
   const esc = t => String(t).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
-  const ago = m => m < 1 ? 'now' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h';
+  const ago = m => m < 1 ? tr('now') : m < 60 ? tr('min', m) : tr('hours', Math.floor(m / 60));
 
   // у каждой карточки своё число строк: в малой две, в крупной пять и время в статусе
   all('.sessions').forEach(e => {
@@ -630,25 +645,25 @@ function renderCards(){
     const list = (c.sessions || []).slice(0, rows);
     putHtml(e, list.map(x => {
       const cls = x.state === 'busy' ? 'run' : x.state === 'idle' ? 'idle' : 'ask';
-      const what = (cls === 'run' ? 'working' : cls === 'ask' ? 'waiting' : 'idle') + (withTime ? ' · ' + ago(x.min) : '');
+      const what = tr(cls === 'run' ? 'working' : cls === 'ask' ? 'waiting' : 'idle') + (withTime ? ' · ' + ago(x.min) : '');
       return `<div class="ses ${cls}"><i></i><span>${esc(x.name)}</span><span class="s">${what}</span></div>`;
-    }).join('') || '<div class="ses idle"><i></i><span>no sessions</span><span class="s"></span></div>');
+    }).join('') || `<div class="ses idle"><i></i><span>${esc(tr('nosessions'))}</span><span class="s"></span></div>`);
     const count = e.closest('.card').querySelector('.claudeCount');
-    if (count) put(count, c.count > rows ? c.count + ' sessions' : '');
+    if (count) put(count, c.count > rows ? tr('sessions', c.count) : '');
   });
 
   renderPlayer();
 
   // скорость приходит в КБ/с; от тысячи — в МБ/с с одним знаком
-  const rate = kb => kb == null ? ['—', ''] : kb >= 1000 ? [nf(1).format(kb / 1024), 'MB/s'] : [nf(0).format(kb), 'KB/s'];
+  const rate = kb => kb == null ? ['—', ''] : kb >= 1000 ? [nf(1).format(kb / 1024), tr('mbs')] : [nf(0).format(kb), tr('kbs')];
   const [dv, du] = rate(S['net.down']), [uv, uu] = rate(S['net.up']);
   setText('.netDown', dv); setText('.netDownU', du);
   setText('.netUp', uv); setText('.netUpU', uu);
-  setText('.netPing', S['net.pinging'] ? (S['net.ping'] != null ? S['net.ping'] + ' ms' : 'no ping') : '');
+  setText('.netPing', S['net.pinging'] ? (S['net.ping'] != null ? tr('pingms', S['net.ping']) : tr('noping')) : '');
 
   const g = S.game;
-  setText('.gameName', g ? g.name : (PREVIEW ? 'no game' : ''));
-  setText('.gameTime', g ? g.min + ' min' : '');
+  setText('.gameName', g ? g.name : (PREVIEW ? tr('nogame') : ''));
+  setText('.gameTime', g ? tr('min', g.min) : '');
 
   // конец окна в абсолютных номерах: у FPS игры свой счётчик, у остальных графиков общий
   all('[data-chart]').forEach(el => {
@@ -663,9 +678,9 @@ const clock = s => s > 0 ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60))
 /// Трек из системных медиасессий; обложка приходит отдельным адресом и меняется вместе с ключом.
 function renderPlayer(){
   const m = S.media;
-  setText('.mSrc', m ? (m.app + (m.playing ? '' : ' · paused')) : 'Player');
+  setText('.mSrc', m ? (m.playing ? m.app : tr('paused', m.app)) : tr('player'));
   setText('.mTitle', m && m.title ? m.title : '—');
-  setText('.mArtist', m ? (m.artist || m.album || '') : 'nothing plays');
+  setText('.mArtist', m ? (m.artist || m.album || '') : tr('nothing'));
   setText('.mPos', m ? clock(m.pos) : '');
   setText('.mDur', m ? clock(m.dur) : '');
   all('.mBar').forEach(e => e.style.width = m && m.dur > 0 ? Math.min(100, m.pos / m.dur * 100) + '%' : '0%');
@@ -711,7 +726,7 @@ function applyOptions(el, id){
       el.querySelectorAll('.gv .sv').forEach(e => e.remove());
       // в компактной карточке вторая температура — первая строка справа от кольца
       const lines = el.querySelector('.lines');
-      if (lines) lines.innerHTML = lines.innerHTML.replace(/^[^<]*<b>.*?<\/b><br>/, '');
+      if (lines) lines.innerHTML = lines.innerHTML.replace(/^.*?<br>/, '');
     }
     if (!o.model) el.querySelectorAll('[data-t]').forEach(e => e.remove());
   }
@@ -728,7 +743,7 @@ function applyOptions(el, id){
       // FPS: точка в секунду за 5 минут, по 3 в одну, линия плавная
       plot.dataset.chart = 'fpsh';
       plot.dataset.unit = '';
-      plot.dataset.xl = '−5 min';
+      plot.dataset.xlk = 'ago5m';
       plot.dataset.smooth = 3;
       plot.dataset.floor = 30;
     } else {
@@ -830,12 +845,14 @@ function drawEq(levels){
 
 function tickClock(){
   const d = new Date();
-  put(document.getElementById('clock'), d.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}));
-  put(document.getElementById('date'), d.toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'}));
+  put(document.getElementById('clock'), d.toLocaleTimeString(tr('locale'), {hour: '2-digit', minute: '2-digit', hour12: false}));
+  const date = d.toLocaleDateString(tr('locale'), {weekday: 'long', day: 'numeric', month: 'long'});
+  put(document.getElementById('date'), date.charAt(0).toUpperCase() + date.slice(1));
 }
 
 function onMessage(m){
   if (m.eq){ drawEq(m.eq); return; }
+  if (m.T){ TR = m.T; applyStrings(); return; }
   if (m.hist){ H = m.hist; return; }
   if (m.s) S = m.s;
   if (m.L) L = m.L;

@@ -24,6 +24,14 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // --make-icon <файл>: значок программы и лист предпросмотра из того же рисунка, без запуска
+        if (Arg(e.Args, "--make-icon") is string icon)
+        {
+            AppIcon.Write(Path.GetFullPath(icon));
+            Shutdown();
+            return;
+        }
+
         string? sandbox = Arg(e.Args, "--sandbox");
         if (sandbox != null) Config.Folder = Path.GetFullPath(sandbox);
 
@@ -31,11 +39,18 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, a) => Log.Write("сбой", a.ExceptionObject?.ToString() ?? "");
         DispatcherUnhandledException += (_, a) => Log.Write("сбой", a.Exception.ToString());
 
+        // одна живая копия настроек на окно и на панель: правки применяются сразу
+        var config = Config.Load();
+        Text.Loc.Configure(Path.Combine(Config.Folder, "lang"));
+        Text.Loc.Load(config.Language);
+        config.Language = Text.Loc.Language;
+        config.PanelLanguage = Text.Loc.Known(config.PanelLanguage, "en");
+
         _single = new Mutex(true, sandbox == null ? @"Local\MonitoringDisplaySingleInstance" : @"Local\MonitoringDisplaySandbox", out bool first);
         if (!first)
         {
             if (sandbox == null)
-                MessageBox.Show("MonitoringDisplay уже запущен.", "MonitoringDisplay", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(Text.Loc.T("app.running"), "MonitoringDisplay", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
             return;
         }
@@ -48,8 +63,6 @@ public partial class App : Application
             int.TryParse(Arg(e.Args, "--exit-after"), out int s) ? s : 0,
             e.Args.Contains("--fake-game"));
 
-        // одна живая копия настроек на окно и на панель: правки применяются сразу
-        var config = Config.Load();
         _host = new Host(options, config);
         _window = new MainWindow(config, _host, options.Sandbox,
                                  int.TryParse(Arg(e.Args, "--page"), out int page) ? page : 0,

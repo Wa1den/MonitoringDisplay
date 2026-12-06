@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows.Threading;
 
 using MonitoringDisplay.Sources;
+using MonitoringDisplay.Text;
 
 namespace MonitoringDisplay;
 
@@ -93,7 +94,25 @@ public sealed class Host : IDisposable
     public bool PanelOnScreen => _screen != null && _config.PanelShown;
     public int AidaCount => _aida.Values.Count;
     public string? GameName { get; private set; }
-    public string WeatherStatus { get; private set; } = "";
+
+    /// <summary>The weather for the window, in the program's language at the moment it is asked.</summary>
+    public string WeatherStatus =>
+        _config.WeatherCity.Length == 0 ? Loc.T("weather.nocity")
+        : _weatherError != null ? _weatherError
+        : _weather == null ? Loc.T("weather.query")
+        : Loc.T("weather.status", _weatherPlace, _weather.Temp.ToString("0"), _weather.Text, _weatherTime.ToString("HH:mm"));
+
+    string? _weatherError;
+    string _weatherPlace = "";
+    DateTime _weatherTime;
+
+    /// <summary>The last charge read from HeadsetSwitch and MouseKeep, for the header page.</summary>
+    public Battery? HeadsetBattery { get; private set; }
+    public Battery? MouseBattery { get; private set; }
+
+    /// <summary>Claude sessions and limits, for the Claude page.</summary>
+    public IReadOnlyList<ClaudeSession> ClaudeSessions => _claude.Sessions;
+    public (ClaudeLimit? FiveHour, ClaudeLimit? Week) ClaudeLimits => (_claude.FiveHour, _claude.Week);
 
     /// <summary>AIDA64 disk temperature sensors: id and label, for the drive page.</summary>
     public IReadOnlyList<(string Id, string Label)> DiskSensorChoices() =>
@@ -175,6 +194,7 @@ public sealed class Host : IDisposable
     void Catchup(PanelView view)
     {
         if (!view.Ready) return;
+        view.Post(JsonSerializer.Serialize(new { T = PanelStrings() }));
         var snapshot = new Dictionary<string, object?>
         {
             ["hist"] = _history.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray()),
@@ -200,14 +220,41 @@ public sealed class Host : IDisposable
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaysChanged;
     }
 
-    /// <summary>When a usage window resets, for the card: "01:12" within a day, "Tue 23:02" later.</summary>
-    static string? ResetText(ClaudeLimit? limit)
+    /// <summary>When a usage window resets, for the card: "01:12" within a day, "Tue 23:02" later, the day in the panel's language.</summary>
+    string? ResetText(ClaudeLimit? limit)
     {
         if (limit?.ResetsAt is not { } at) return null;
         var local = at.ToLocalTime();
         return at - DateTimeOffset.Now < TimeSpan.FromHours(24)
             ? local.ToString("HH:mm")
-            : local.ToString("ddd HH:mm", System.Globalization.CultureInfo.GetCultureInfo("en-GB"));
+            : local.ToString("ddd HH:mm", PanelCulture());
+    }
+
+    System.Globalization.CultureInfo PanelCulture()
+    {
+        try { return System.Globalization.CultureInfo.GetCultureInfo(PanelStrings().GetValueOrDefault("locale", "en-GB")); }
+        catch (System.Globalization.CultureNotFoundException) { return System.Globalization.CultureInfo.GetCultureInfo("en-GB"); }
+    }
+
+    string _panelStringsFor = "";
+    Dictionary<string, string> _panelStrings = new();
+
+    /// <summary>The page's strings in the panel's language, read again only when the language changes.</summary>
+    Dictionary<string, string> PanelStrings()
+    {
+        if (_panelStringsFor != _config.PanelLanguage)
+        {
+            _panelStrings = Loc.PanelStrings(_config.PanelLanguage);
+            _panelStringsFor = _config.PanelLanguage;
+        }
+        return _panelStrings;
+    }
+
+    /// <summary>The panel's language changed: every copy of the page gets its strings and redraws now.</summary>
+    public void PanelLanguageChanged()
+    {
+        foreach (var v in _views) if (v.Ready && v.IsVisible) v.Post(JsonSerializer.Serialize(new { T = PanelStrings() }));
+        Resend();
     }
 
     /// <summary>
@@ -254,7 +301,7 @@ public sealed class Host : IDisposable
     {
         _weatherCancel?.Cancel();
         _weather = null;
-        WeatherStatus = _config.WeatherCity.Length == 0 ? "город не задан" : "запрос…";
+        _weatherError = null;
         if (_config.WeatherCity.Length == 0) return;
 
         _weatherCancel = CancellationTokenSource.CreateLinkedTokenSource(_cancel.Token);
@@ -393,8 +440,8 @@ public sealed class Host : IDisposable
             count = _claude.Sessions.Count
         };
         // заряд от HeadsetSwitch и MouseKeep; устройство без данных — прочерк в шапке
-        var headset = _headset.Read();
-        var mouse = _mouse.Read();
+        var headset = HeadsetBattery = _headset.Read();
+        var mouse = MouseBattery = _mouse.Read();
         s["bats"] = new Dictionary<string, object?>
         {
             ["headset"] = headset == null ? null : new { pct = headset.Percent, charging = headset.Charging },
@@ -527,7 +574,9 @@ public sealed class Host : IDisposable
                 var w = await source.FetchAsync(token);
                 if (token.IsCancellationRequested) return;
                 _weather = w;
-                WeatherStatus = $"{source.ResolvedName}: {w.Temp:0}°, {w.Text}, {DateTime.Now:HH:mm}";
+                _weatherError = null;
+                _weatherPlace = source.ResolvedName ?? city;
+                _weatherTime = DateTime.Now;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
@@ -536,7 +585,7 @@ public sealed class Host : IDisposable
             catch (Exception ex)
             {
                 Log.Write("погода", ex.Message);
-                WeatherStatus = ex.Message;
+                _weatherError = ex.Message;
                 wait = TimeSpan.FromMinutes(2);
             }
             try { await Task.Delay(wait, token); } catch (OperationCanceledException) { return; }

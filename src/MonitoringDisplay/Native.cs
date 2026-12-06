@@ -24,8 +24,9 @@ public sealed class MonitorInfo
     public int Index { get; init; }
 
     public string DisplayName =>
-        $"Экран {Index}" + (string.IsNullOrWhiteSpace(Model) ? "" : " — " + Model) + $" {Width}×{Height}" +
-        (IsPrimary ? ", основной" : "");
+        Primary(Text.Loc.T("monitor.name", Index) + (string.IsNullOrWhiteSpace(Model) ? "" : " — " + Model) + $" {Width}×{Height}");
+
+    string Primary(string name) => IsPrimary ? Text.Loc.T("monitor.primary", name) : name;
 }
 
 /// <summary>Win32 calls the program needs; screen enumeration is the one from Rimlight.</summary>

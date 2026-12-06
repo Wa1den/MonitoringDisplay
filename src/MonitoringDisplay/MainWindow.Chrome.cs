@@ -77,32 +77,8 @@ public sealed partial class MainWindow
         return row;
     }
 
-    /// <summary>
-    /// The program's mark, drawn rather than loaded: a small screen with a chart line, the
-    /// same picture as the tray icon.
-    /// </summary>
-    public static BitmapSource Logo(int size)
-    {
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen())
-        {
-            double s = size / 16.0;
-            var body = new Rect(1 * s, 3 * s, 14 * s, 10 * s);
-            dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(235, 238, 242)),
-                                    new Pen(new SolidColorBrush(Color.FromRgb(30, 30, 34)), Math.Max(1, s)), body, 2 * s, 2 * s);
-            var line = new StreamGeometry();
-            using (var g = line.Open())
-            {
-                g.BeginFigure(new Point(3.5 * s, 10 * s), false, false);
-                g.PolyLineTo(new[] { new Point(6 * s, 7.5 * s), new Point(8.5 * s, 9 * s), new Point(12.5 * s, 5.5 * s) }, true, true);
-            }
-            dc.DrawGeometry(null, new Pen(new SolidColorBrush(Color.FromRgb(57, 135, 229)), 1.6 * s) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, line);
-        }
-        var bmp = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
-        bmp.Render(visual);
-        bmp.Freeze();
-        return bmp;
-    }
+    /// <summary>The program's mark (<see cref="AppIcon"/>), the same picture as the tray icon and the exe.</summary>
+    public static BitmapSource Logo(int size) => AppIcon.Render(size);
 
     /// <summary>
     /// Mica Alt under the window. The Fluent theme sets Mica itself when it styles the window,

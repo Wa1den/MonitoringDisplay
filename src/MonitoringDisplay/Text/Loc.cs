@@ -1,0 +1,511 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+
+namespace MonitoringDisplay.Text;
+
+/// <summary>
+/// Strings by key (Docs/Локализация.md). Russian and English are built in and written out as
+/// JSON to the lang folder beside the settings on first run; from then on the folder is what
+/// gets read, so a translation is corrected or added without a rebuild.
+///
+/// Two languages are in use at once: the program's, which <see cref="T(string)"/> follows, and
+/// the panel's, whose "panel.*" strings <see cref="PanelStrings"/> hands to the page.
+///
+/// The built-in strings are one table of key, Russian and English, rather than two
+/// dictionaries: the two languages cannot drift apart in their keys, and a repeated key is
+/// reported in the journal instead of silently overwriting the first.
+/// </summary>
+public static class Loc
+{
+    /// <summary>
+    /// Bumped whenever the built-in strings change. Files on disk win over the built-ins, so an
+    /// old file would hide a reworded string; a mismatched version rewrites the two built-in
+    /// files, added languages are left alone.
+    /// </summary>
+    const string Version = "1";
+
+    const string VersionKey = "_version";
+    const string NameKey = "_name";
+
+    /// <summary>
+    /// How many known keys a file must carry to be taken for a translation: enough to keep an
+    /// unrelated JSON file out of the list, few enough to let a partial translation in.
+    /// </summary>
+    const int MinKnownKeys = 8;
+
+    static readonly string[] BuiltinCodes = { "ru", "en" };
+
+    public static string Language { get; private set; } = "ru";
+
+    static Dictionary<string, string> _current = new();
+    static string[] _available = BuiltinCodes;
+    static readonly Dictionary<string, string> _names = new();
+
+    public static string Directory { get; private set; } = Path.Combine(Config.Folder, "lang");
+
+    public static void Configure(string directory) => Directory = directory;
+
+    public static string[] Available => _available;
+
+    public static string DisplayName(string code) => _names.TryGetValue(code, out var name) ? name : BuiltinName(code);
+
+    static string BuiltinName(string code) => code switch { "ru" => "Русский", "en" => "English", _ => code };
+
+    /// <summary>Known language or Russian: a code from the settings may name a file since removed.</summary>
+    public static string Known(string code, string fallback = "ru") => Array.IndexOf(_available, code) >= 0 ? code : fallback;
+
+    /// <summary>Writes the built-in files when needed, reads the folder and switches the program's language.</summary>
+    public static void Load(string language)
+    {
+        WriteDefaults();
+        Scan();
+        Language = Known(language);
+        _current = Table(Language);
+    }
+
+    /// <summary>
+    /// Every string of a language: English underneath, so a key missing from a translation
+    /// shows in English rather than as its name, then the built-in language, then its file.
+    /// </summary>
+    public static Dictionary<string, string> Table(string code)
+    {
+        var strings = Builtin("en", withMeta: false);
+        if (Array.IndexOf(BuiltinCodes, code) >= 0) Overlay(strings, Builtin(code, withMeta: false));
+        Overlay(strings, ReadLocale(code));
+        return strings;
+    }
+
+    /// <summary>The page's strings in the panel's language, keys without the "panel." prefix.</summary>
+    public static Dictionary<string, string> PanelStrings(string code) =>
+        Table(Known(code, "en")).Where(kv => kv.Key.StartsWith("panel.")).ToDictionary(kv => kv.Key[6..], kv => kv.Value);
+
+    static void Overlay(Dictionary<string, string> onto, Dictionary<string, string>? from)
+    {
+        if (from == null) return;
+        foreach (var kv in from) if (!kv.Key.StartsWith('_')) onto[kv.Key] = kv.Value;
+    }
+
+    public static string T(string key) => _current.TryGetValue(key, out var v) ? v : key;
+
+    public static string T(string key, params object?[] args)
+    {
+        try { return string.Format(T(key), args); }
+        catch (FormatException) { return T(key); }
+    }
+
+    // ---- файлы ---------------------------------------------------------------
+
+    static void Scan()
+    {
+        _names.Clear();
+        foreach (var code in BuiltinCodes) _names[code] = BuiltinName(code);
+
+        var extra = new List<string>();
+        try
+        {
+            foreach (var path in System.IO.Directory.EnumerateFiles(Directory, "*.json"))
+            {
+                string code = Path.GetFileNameWithoutExtension(path);
+                var loaded = ReadLocale(code);
+                if (loaded == null) continue;
+                if (Array.IndexOf(BuiltinCodes, code) < 0) extra.Add(code);
+                if (loaded.TryGetValue(NameKey, out var name) && name.Trim().Length > 0) _names[code] = name.Trim();
+                else _names.TryAdd(code, code);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("язык", "не удалось прочитать папку переводов: " + ex.Message);
+        }
+
+        extra.Sort(StringComparer.OrdinalIgnoreCase);
+        _available = BuiltinCodes.Concat(extra).ToArray();
+    }
+
+    static Dictionary<string, string>? ReadLocale(string code)
+    {
+        string path = Path.Combine(Directory, code + ".json");
+        if (!File.Exists(path)) return null;
+
+        Dictionary<string, string>? loaded;
+        try
+        {
+            // нестроковое значение бросает исключение здесь — это и есть проверка формата
+            loaded = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path));
+        }
+        catch (Exception ex)
+        {
+            Log.Write("язык", "не удалось прочитать перевод " + Path.GetFileName(path) + ": " + ex.Message);
+            return null;
+        }
+
+        var known = Builtin("en", withMeta: false);
+        if (loaded == null || loaded.Keys.Count(known.ContainsKey) < MinKnownKeys)
+        {
+            Log.Write("язык", "не похоже на перевод, файл пропущен: " + Path.GetFileName(path));
+            return null;
+        }
+        return loaded;
+    }
+
+    static void WriteDefaults()
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(Directory);
+
+            // без ослабленного кодировщика каждая кириллическая буква превращается в \uXXXX
+            var options = new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+            };
+
+            foreach (var code in BuiltinCodes)
+            {
+                string path = Path.Combine(Directory, code + ".json");
+                if (File.Exists(path) && VersionOf(path) == Version) continue;
+                File.WriteAllText(path, JsonSerializer.Serialize(Builtin(code, withMeta: true), options));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("язык", "не удалось записать переводы: " + ex.Message);
+        }
+    }
+
+    static string VersionOf(string path)
+    {
+        try
+        {
+            var d = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path));
+            return d != null && d.TryGetValue(VersionKey, out var v) ? v : "";
+        }
+        catch { return ""; }
+    }
+
+    static bool _checked;
+
+    static Dictionary<string, string> Builtin(string code, bool withMeta)
+    {
+        if (!_checked)
+        {
+            _checked = true;
+            foreach (var dup in Strings.GroupBy(s => s.Key).Where(g => g.Count() > 1))
+                Log.Write("язык", "ключ повторяется во встроенных строках: " + dup.Key);
+        }
+
+        var d = new Dictionary<string, string>();
+        if (withMeta)
+        {
+            d[NameKey] = BuiltinName(code);
+            d[VersionKey] = Version;
+        }
+        foreach (var (key, ru, en) in Strings) d[key] = code == "ru" ? ru : en;
+        return d;
+    }
+
+    // ---- встроенные строки ---------------------------------------------------
+
+    static readonly (string Key, string Ru, string En)[] Strings =
+    {
+        ("app.running", "MonitoringDisplay уже запущен.", "MonitoringDisplay is already running."),
+
+        ("nav.layout", "Раскладка", "Layout"),
+        ("nav.panel", "Панель", "Panel"),
+        ("nav.cpu", "CPU", "CPU"),
+        ("nav.gpu", "GPU", "GPU"),
+        ("nav.game", "Игра", "Game"),
+        ("nav.mem", "Память", "Memory"),
+        ("nav.disks", "Диски", "Drives"),
+        ("nav.net", "Сеть", "Network"),
+        ("nav.player", "Плеер", "Player"),
+        ("nav.claude", "Claude", "Claude"),
+        ("nav.header", "Шапка", "Header"),
+        ("nav.general", "Общее", "General"),
+
+        ("title.show", "Показать", "Show"),
+        ("title.hide", "Скрыть", "Hide"),
+        ("title.canvas", "Холст", "Canvas"),
+        ("canvas.triggers", "По условию", "Conditional"),
+        ("canvas.triggers.note", "Показывает на холсте виджеты «по условию» так, будто их условие выполнено.",
+                                 "Shows the conditional widgets on the canvas as if their condition held."),
+
+        ("bar.dirty", "Есть несохранённые изменения", "There are unsaved changes"),
+        ("bar.apply", "Применить", "Apply"),
+        ("bar.cancel", "Отмена", "Cancel"),
+
+        ("screen.main", "Основной", "Main"),
+        ("screen.game", "Игровой", "Game"),
+        ("place.top", "Верхний ряд", "Top row"),
+        ("place.topleft", "Сверху слева", "Top left"),
+        ("place.topright", "Сверху справа", "Top right"),
+        ("place.bottomleft", "Снизу слева", "Bottom left"),
+        ("place.bottommiddle", "Снизу посередине", "Bottom middle"),
+        ("place.bottomright", "Снизу справа", "Bottom right"),
+
+        ("widget.cpu", "CPU", "CPU"),
+        ("widget.gpu", "GPU", "GPU"),
+        ("widget.fps", "Игра: FPS и время кадра", "Game: FPS and frame time"),
+        ("widget.mem", "Память", "Memory"),
+        ("widget.disks", "Диски", "Drives"),
+        ("widget.claude", "Claude", "Claude"),
+        ("widget.player", "Плеер", "Player"),
+        ("widget.net", "Сеть", "Network"),
+        ("cond.claude", "сессия работает или ждёт ответа", "a session works or waits for an answer"),
+        ("cond.player", "играет музыка", "music plays"),
+        ("cond.net", "трафик выше порога", "traffic is above the threshold"),
+
+        ("layout.screen", "Экран", "Screen"),
+        ("layout.screen.note", "Основной экран показан всегда, игровой — пока идёт игра в полноэкранном режиме. Тот же выбор стоит над холстом.",
+                               "The main screen is always shown, the game screen while a game runs full screen. The same choice is above the canvas."),
+        ("layout.note", "Место выбирается щелчком по карточке на холсте. Виджет «по условию» встаёт на место основного, пока выполнено его условие, остальные карточки не двигаются.",
+                        "A place is chosen by clicking its card on the canvas. A conditional widget takes the place of the main one while its condition holds; the other cards stay where they are."),
+        ("layout.compact", "{0}, компактный", "{0}, compact"),
+        ("layout.large", "{0}, крупный", "{0}, large"),
+        ("layout.summary", "{0} · по условию {1}", "{0} · conditional {1}"),
+        ("layout.widget", "Виджет", "Widget"),
+        ("layout.trigger", "По условию", "Conditional"),
+        ("layout.trigger.note", "Пока условие не выполнено, на месте стоит основной виджет. Как виджет по условию выглядит, показывает галка «По условию» над холстом.",
+                                "While the condition does not hold, the main widget stays in the place. The Conditional box above the canvas shows how the conditional widget looks."),
+        ("layout.trigger.none", "нет", "none"),
+        ("layout.trigger.item", "{0}, когда {1}", "{0} when {1}"),
+
+        ("panel.screen.header", "Экран панели", "Panel screen"),
+        ("panel.screen", "Экран", "Screen"),
+        ("panel.screen.note", "Экран запоминается по модели из EDID, поэтому перестановка кабеля между разъёмами видеокарты его не меняет. Если экран отключён, панель скрывается и возвращается, когда он появится снова.",
+                              "The screen is remembered by its model from EDID, so moving the cable to another port of the graphics card does not change it. While the screen is disconnected the panel is hidden, and it comes back when the screen does."),
+        ("panel.screen.missing", "{0} — не подключён", "{0} — not connected"),
+        ("panel.screen.none", "не выбран", "not chosen"),
+        ("state.header", "Состояние", "State"),
+        ("state.panel", "Панель", "Panel"),
+        ("state.panel.noscreen", "экран не подключён", "screen not connected"),
+        ("state.panel.shown", "показана: {0}", "shown on {0}"),
+        ("state.panel.hidden", "скрыта", "hidden"),
+        ("state.aida", "AIDA64", "AIDA64"),
+        ("state.aida.note", "Значения из общей памяти AIDA64. Если значений нет, AIDA64 не запущена или в её настройках выключена выгрузка: Preferences → Hardware Monitoring → External Applications.",
+                            "Values from the shared memory of AIDA64. With no values AIDA64 is not running, or sharing is off in its settings: Preferences → Hardware Monitoring → External Applications."),
+        ("state.aida.values", "значений: {0}", "{0} values"),
+        ("state.nodata", "нет данных", "no data"),
+        ("look.header", "Оформление", "Look"),
+        ("look.language", "Язык панели", "Panel language"),
+        ("look.language.note", "Подписи, единицы и дата на панели. Описание погоды в шапке идёт на языке программы.",
+                               "Labels, units and the date on the panel. The weather description in the header follows the program's language."),
+        ("look.glow", "Свечение колец и полос", "Glow of rings and bars"),
+        ("look.glow.note", "Мягкий ореол цвета виджета вокруг колец температуры и лимитов и вокруг полос.",
+                           "A soft halo in the widget's colour around the temperature and limit rings and around the bars."),
+
+        ("color", "Цвет", "Colour"),
+        ("color.note", "Цвет метки, кольца, полос и графика карточки. Текст на панели остаётся белым.",
+                       "Colour of the card's mark, ring, bars and chart. Text on the panel stays white."),
+        ("color.blue", "Синий", "Blue"),
+        ("color.green", "Зелёный", "Green"),
+        ("color.aqua", "Аква", "Aqua"),
+        ("color.violet", "Фиолетовый", "Violet"),
+        ("color.yellow", "Жёлтый", "Yellow"),
+        ("color.orange", "Оранжевый", "Orange"),
+        ("color.magenta", "Пурпурный", "Magenta"),
+        ("color.red", "Красный", "Red"),
+        ("color.white", "Белый", "White"),
+        ("color.grey", "Серый", "Grey"),
+
+        ("hw.chart", "График в большой карточке", "Chart in the large card"),
+        ("hw.chart.note", "Компактная карточка на игровом экране всегда показывает температуру.",
+                          "The compact card on the game screen always shows the temperature."),
+        ("hw.chart.load", "Загрузка", "Load"),
+        ("hw.chart.temp", "Температура", "Temperature"),
+        ("hw.warn", "Порог «горячо»", "Hot from"),
+        ("hw.warn.note", "С этой температуры кольцо становится жёлтым. Цифры остаются белыми: красный и жёлтый текст на тёмном фоне читается хуже.",
+                         "From this temperature the ring turns yellow. The figures stay white: red and yellow text reads worse on the dark background."),
+        ("hw.secondary.cpu", "Температура CCD под основной", "CCD temperature under the main one"),
+        ("hw.secondary.gpu", "Горячая точка под основной температурой", "Hotspot under the main temperature"),
+        ("hw.model", "Модель в заголовке карточки", "Model in the card header"),
+
+        ("game.color.note", "Цвет графика.", "Colour of the chart."),
+        ("game.chart", "График", "Chart"),
+        ("game.chart.note", "Время кадра показывает каждый фриз отдельным пиком. FPS за несколько минут показывает, как держится частота кадров в целом.",
+                            "Frame time shows every stutter as a spike of its own. FPS over a few minutes shows how the frame rate holds overall."),
+        ("game.chart.fps", "FPS за 5 минут", "FPS over 5 minutes"),
+        ("game.chart.ft", "Время кадра за 30 секунд", "Frame time over 30 seconds"),
+        ("game.dynamic", "Шкала по наибольшему значению", "Scale to the largest value"),
+        ("game.dynamic.note", "Верх шкалы подстраивается под наибольшее значение на графике. Без галки верх задаётся ползунком ниже, и график разных игр сравним между собой.",
+                              "The top of the scale follows the largest value on the chart. Without it the top is set by the slider below, and charts of different games compare."),
+        ("game.fpsmax", "Верх шкалы FPS", "Top of the FPS scale"),
+        ("game.fpsmax.note", "Обычно ставится частота обновления монитора: выше неё кадры всё равно не видны.",
+                             "Usually the refresh rate of the monitor: frames above it are not seen anyway."),
+        ("game.ftmax", "Верх шкалы времени кадра", "Top of the frame time scale"),
+        ("game.ftmax.note", "Кадры дольше этого значения упираются в верх графика. При 40 мс видны фризы до 25 кадров в секунду; на слабой игре шкалу стоит поднять.",
+                            "Frames longer than this hit the top of the chart. At 40 ms stutters down to 25 frames per second are seen; for a demanding game raise the scale."),
+        ("game.now", "Сейчас", "Now"),
+        ("game.now.note", "Игрой считается программа на переднем плане, окно которой закрывает весь экран и для которой RivaTuner Statistics Server считает кадры.",
+                          "A game is the program in the foreground whose window covers the whole screen and whose frames RivaTuner Statistics Server counts."),
+        ("game.none", "нет", "none"),
+
+        ("mem.note", "Цвет полосы ОЗУ и метки карточки. Полоса видеопамяти берёт цвет GPU.",
+                     "Colour of the RAM bar and of the card's mark. The video memory bar takes the GPU colour."),
+
+        ("disks.color.note", "Цвет полос заполнения и метки карточки.", "Colour of the fill bars and of the card's mark."),
+        ("disks.note", "На панели помещаются четыре диска. Температура берётся из AIDA64: датчик подбирается по модели диска, а одинаковые модели различаются по порядку, поэтому здесь его можно выбрать вручную.",
+                       "Four drives fit on the panel. The temperature comes from AIDA64: the sensor is matched by the drive's model, and drives of one model only by their order, so it can be chosen here by hand."),
+        ("disks.size", "{0}:  {1} ГБ", "{0}:  {1} GB"),
+        ("disks.show", "Показывать на панели", "Show on the panel"),
+        ("disks.sensor", "Датчик температуры", "Temperature sensor"),
+        ("disks.sensor.now", "Датчик температуры (сейчас {0})", "Temperature sensor (now {0})"),
+        ("disks.auto", "Автоматически", "Automatic"),
+
+        ("net.color.note", "Цвет приёма на графике и метки карточки. Отдача рисуется серым.",
+                           "Colour of download on the chart and of the card's mark. Upload is drawn grey."),
+        ("net.ping", "Адрес для пинга", "Address to ping"),
+        ("net.ping.note", "Пинг до этого адреса раз в 2 секунды показывается в заголовке карточки. Пустое поле выключает пинг: это пакеты, уходящие с машины, и без спроса они не отправляются. Подойдёт адрес роутера или, например, 1.1.1.1.",
+                          "The ping to this address every 2 seconds shows in the card header. An empty field turns the ping off: these are packets leaving the machine, and they are not sent unasked. The router's address will do, or 1.1.1.1, for example."),
+        ("net.trigger", "Порог трафика для условия", "Traffic threshold for the condition"),
+        ("net.trigger.note", "Сеть как виджет «по условию» выходит на своё место, когда приём и отдача вместе дольше 3 секунд выше порога, и держится 10 секунд после спада.",
+                             "The network as a conditional widget comes forward when download and upload together stay above the threshold for over 3 seconds, and holds 10 seconds after they drop."),
+        ("net.note", "Скорость берётся из AIDA64 по первому сетевому адаптеру.", "The speed comes from AIDA64, for the first network adapter."),
+
+        ("player.color.note", "Цвет полосы позиции трека.", "Colour of the track position bar."),
+        ("player.hold", "Держать после остановки", "Hold after stopping"),
+        ("player.hold.note", "Сколько плеер как виджет «по условию» остаётся на месте после паузы или остановки. Короткая задержка убирает карточку при переключении трека, длинная держит её на паузе.",
+                             "How long the player as a conditional widget stays after a pause or stop. A short hold removes the card between tracks, a long one keeps it through a pause."),
+        ("player.eq", "Эквалайзер на фоне карточки", "Equalizer behind the card"),
+        ("player.eq.note", "Полупрозрачный спектр звука за названием трека, пока музыка играет. Звук снимается только в это время.",
+                           "A translucent sound spectrum behind the track title while music plays. Sound is captured only then."),
+        ("player.spot", "Пятно цвета обложки на фоне", "Spot in the cover's colour behind"),
+        ("player.spot.note", "Пока музыка играет, за карточкой плеера светится пятно в цвет обложки и пульсирует в такт басам. Без эквалайзера пульсирует медленно и ровно.",
+                             "While music plays, a spot in the cover's colour glows behind the player card and pulses with the bass. Without the equalizer it pulses slowly and evenly."),
+        ("player.now", "Сейчас играет", "Now playing"),
+        ("player.now.note", "Трек из системных медиасессий Windows: то же, что показывает всплывающее окно громкости.",
+                            "The track from the media sessions of Windows: the same as the volume flyout shows."),
+        ("player.nothing", "ничего не играет", "nothing plays"),
+        ("player.track", "{0}: {1} — {2}", "{0}: {1} — {2}"),
+        ("player.paused", "{0} (пауза)", "{0} (paused)"),
+
+        ("claude.color.note", "Цвет метки и колец лимитов. Статус сессии раскрашен отдельно: работает — зелёным, ждёт ответа — жёлтым.",
+                              "Colour of the card's mark and of the limit rings. A session's status has colours of its own: green while it works, yellow while it waits for an answer."),
+        ("claude.sessions", "Сессии", "Sessions"),
+        ("claude.sessions.note", "Сессии Claude Code из ~/.claude/sessions. Виджет Claude по условию выводится, пока сессия работает или ждёт ответа, и ещё 30 секунд после.",
+                                 "Claude Code sessions from ~/.claude/sessions. The Claude widget as a conditional one comes forward while a session works or waits for an answer, and 30 seconds after."),
+        ("claude.sessions.value", "всего {0}, работают или ждут {1}", "{0} in all, {1} working or waiting"),
+        ("claude.sessions.none", "нет", "none"),
+        ("claude.limits", "Лимиты", "Limits"),
+        ("claude.limits.note", "Лимиты пишет мод usage-share в ~/.claude/usage-share/usage.json, пока работает Claude Code. Через 12 часов без обновления они не показываются.",
+                               "The limits are written by the usage-share mod to ~/.claude/usage-share/usage.json while Claude Code runs. After 12 hours without an update they are not shown."),
+        ("claude.limits.value", "5 часов {0} %, неделя {1} %", "5 hours {0} %, week {1} %"),
+        ("claude.limits.none", "нет файла мода или он устарел", "no file from the mod, or it is out of date"),
+
+        ("weather.header", "Погода", "Weather"),
+        ("weather.city", "Город", "City"),
+        ("weather.city.note", "Город ищется в справочнике Open-Meteo, подходят названия на английском и на русском. Пустое поле убирает погоду с панели. Погода обновляется раз в 10 минут.",
+                              "The city is looked up in the Open-Meteo directory; English and Russian names both work. An empty field removes the weather from the panel. The weather is refreshed every 10 minutes."),
+        ("weather.now", "Сейчас", "Now"),
+        ("weather.nocity", "город не задан", "no city set"),
+        ("weather.query", "запрос…", "requesting…"),
+        ("weather.notfound", "город не найден: {0}", "city not found: {0}"),
+        ("weather.status", "{0}: {1}°, {2}, {3}", "{0}: {1}°, {2}, {3}"),
+        ("weather.clear", "Ясно", "Clear"),
+        ("weather.mostlyclear", "Преимущественно ясно", "Mostly clear"),
+        ("weather.partly", "Переменная облачность", "Partly cloudy"),
+        ("weather.overcast", "Пасмурно", "Overcast"),
+        ("weather.fog", "Туман", "Fog"),
+        ("weather.rime", "Туман с изморозью", "Rime fog"),
+        ("weather.drizzle", "Морось", "Drizzle"),
+        ("weather.freezingdrizzle", "Ледяная морось", "Freezing drizzle"),
+        ("weather.lightrain", "Небольшой дождь", "Light rain"),
+        ("weather.rain", "Дождь", "Rain"),
+        ("weather.heavyrain", "Сильный дождь", "Heavy rain"),
+        ("weather.freezingrain", "Ледяной дождь", "Freezing rain"),
+        ("weather.lightsnow", "Небольшой снег", "Light snow"),
+        ("weather.snow", "Снег", "Snow"),
+        ("weather.heavysnow", "Сильный снег", "Heavy snow"),
+        ("weather.grains", "Снежная крупа", "Snow grains"),
+        ("weather.showers", "Ливень", "Showers"),
+        ("weather.heavyshowers", "Сильный ливень", "Heavy showers"),
+        ("weather.snowshowers", "Снегопад", "Snow showers"),
+        ("weather.storm", "Гроза", "Thunderstorm"),
+        ("weather.code", "Код погоды {0}", "Weather code {0}"),
+
+        ("bats.header", "Заряд устройств", "Device batteries"),
+        ("bats.headset", "Наушники", "Headset"),
+        ("bats.headset.note", "Заряд передаёт HeadsetSwitch с версии 1.2.0, пока он запущен.", "HeadsetSwitch shares the charge from version 1.2.0 on, while it runs."),
+        ("bats.mouse", "Мышь", "Mouse"),
+        ("bats.mouse.note", "Заряд передаёт MouseKeep, пока он запущен. Пока MouseKeep заряд не передаёт, в шапке прочерк.",
+                            "MouseKeep shares the charge while it runs. Until MouseKeep shares it, the header shows a dash."),
+        ("bats.value", "{0} %", "{0} %"),
+        ("bats.charging", "{0} %, заряжается", "{0} %, charging"),
+        ("bats.none", "нет данных", "no data"),
+
+        ("general.behaviour", "Поведение", "Behaviour"),
+        ("general.autostart", "Запускаться вместе с Windows", "Start with Windows"),
+        ("general.autostart.other", "Запускается другая копия по адресу: {0}", "Another copy starts from: {0}"),
+        ("general.startmin", "Запускаться свёрнутой", "Start minimised"),
+        ("general.tray", "Сворачивать в трей", "Minimise to tray"),
+        ("general.tray.note", "Крестик и сворачивание прячут окно в трей, панель продолжает работать. Выход — через меню значка в трее.",
+                              "The close button and minimising hide the window in the tray, and the panel goes on working. Exit is in the tray icon's menu."),
+        ("general.language", "Язык программы", "Program language"),
+        ("general.language.note", "Окно настроек, меню значка и описание погоды на панели. Свой перевод кладётся файлом в папку переводов.",
+                                  "The settings window, the icon menu and the weather description on the panel. A translation of your own goes into the translations folder as a file."),
+        ("about.header", "О программе", "About"),
+        ("about.version", "Версия", "Version"),
+        ("about.files", "Настройки, журнал и переводы", "Settings, journal and translations"),
+
+        ("status.saved", "Настройки сохранены", "Settings saved"),
+        ("status.noscreen", "Экран панели не подключён", "The panel screen is not connected"),
+        ("status.shown", "Панель показана: {0}", "Panel on {0}"),
+        ("status.hidden", "Панель скрыта", "Panel hidden"),
+
+        ("tray.open", "Открыть", "Open"),
+        ("tray.show", "Показать панель", "Show the panel"),
+        ("tray.hide", "Скрыть панель", "Hide the panel"),
+        ("tray.screen", "Экран", "Screen"),
+        ("tray.reload", "Перезагрузить панель", "Reload the panel"),
+        ("tray.exit", "Выход", "Exit"),
+
+        ("monitor.name", "Экран {0}", "Display {0}"),
+        ("monitor.primary", "{0}, основной", "{0}, primary"),
+
+        ("unit.c", " °C", " °C"),
+        ("unit.s", " с", " s"),
+        ("unit.ms", " мс", " ms"),
+        ("unit.mbps", " МБ/с", " MB/s"),
+
+        // ---- страница панели: уходят странице без префикса, на языке панели ----
+        ("panel.locale", "ru-RU", "en-GB"),
+        ("panel.mem", "Память", "Memory"),
+        ("panel.disks", "Диски", "Storage"),
+        ("panel.net", "Сеть", "Network"),
+        ("panel.game", "Игра", "Game"),
+        ("panel.player", "Плеер", "Player"),
+        ("panel.paused", "{0} · пауза", "{0} · paused"),
+        ("panel.nothing", "ничего не играет", "nothing plays"),
+        ("panel.nolimits", "нет лимитов", "no limits"),
+        ("panel.resets", "сброс {0}", "resets {0}"),
+        ("panel.week", "неделя", "week"),
+        ("panel.working", "работает", "working"),
+        ("panel.waiting", "ждёт", "waiting"),
+        ("panel.idle", "свободна", "idle"),
+        ("panel.now", "сейчас", "now"),
+        ("panel.min", "{0} мин", "{0} min"),
+        ("panel.hours", "{0} ч", "{0} h"),
+        ("panel.nosessions", "нет сессий", "no sessions"),
+        ("panel.sessions", "сессий: {0}", "{0} sessions"),
+        ("panel.nogame", "нет игры", "no game"),
+        ("panel.noping", "нет пинга", "no ping"),
+        ("panel.pingms", "{0} мс", "{0} ms"),
+        ("panel.low", "1% low", "1% low"),
+        ("panel.frame", "Кадр", "Frame"),
+        ("panel.hotspot", "горячая", "hotspot"),
+        ("panel.ms", "мс", "ms"),
+        ("panel.ghz", "ГГц", "GHz"),
+        ("panel.w", "Вт", "W"),
+        ("panel.rpm", "об/мин", "RPM"),
+        ("panel.gb", "ГБ", "GB"),
+        ("panel.v", "В", "V"),
+        ("panel.kbs", "КБ/с", "KB/s"),
+        ("panel.mbs", "МБ/с", "MB/s"),
+        ("panel.ago30s", "−30 с", "−30 s"),
+        ("panel.ago5m", "−5 мин", "−5 min"),
+    };
+}
