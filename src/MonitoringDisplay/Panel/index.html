@@ -817,6 +817,12 @@ function applyOptions(el, id, span){
     plot.dataset.chart = id + '.temp';
     plot.dataset.min = 30; plot.dataset.max = 100; plot.dataset.grid = '30,100'; plot.dataset.unit = '°';
   }
+  // компактная карточка по умолчанию рисует температуру, по выбору — загрузку
+  if ((id === 'cpuMini' || id === 'gpuMini') && o.chartMini === 'load'){
+    const plot = el.querySelector('.plot');
+    plot.dataset.chart = base + '.load';
+    plot.dataset.min = 0; plot.dataset.max = 100; plot.dataset.grid = '0,50,100'; plot.dataset.unit = '%';
+  }
 
   if (id === 'fps'){
     const plot = el.querySelector('[data-chart="ft"]');

@@ -332,8 +332,9 @@ public static class Loc
         ("color.grey", "Серый", "Grey"),
 
         ("hw.chart", "График в большой карточке", "Chart in the large card"),
-        ("hw.chart.note", "Компактная карточка на игровом экране всегда показывает температуру.",
-                          "The compact card on the game screen always shows the temperature."),
+        ("hw.chart.mini", "График в компактной карточке", "Chart in the compact card"),
+        ("hw.chart.mini.note", "Компактная карточка стоит в месте на треть нижнего ряда, обычно на игровом экране. По умолчанию её график — температура.",
+                               "The compact card stands in a place a third of the bottom row wide, usually on the game screen. Its chart shows the temperature by default."),
         ("hw.chart.load", "Загрузка", "Load"),
         ("hw.chart.temp", "Температура", "Temperature"),
         ("hw.warn", "Порог «горячо»", "Hot from"),

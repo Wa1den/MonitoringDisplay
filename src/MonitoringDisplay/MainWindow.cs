@@ -243,6 +243,7 @@ public sealed partial class MainWindow : Window
 
         // ---- справа холст: копия панели с пропорциями экрана 16:9
         _canvasHost = new Grid { Margin = new Thickness(0, 12, 12, 12) };
+        _canvas.Corners = TryFindResource("CardCorner") is CornerRadius corner ? corner.TopLeft : 8;
         _canvas.HorizontalAlignment = HorizontalAlignment.Center;
         _canvas.VerticalAlignment = VerticalAlignment.Top;
         _canvasHost.Children.Add(_canvas);
@@ -862,7 +863,14 @@ public sealed partial class MainWindow : Window
                 if (_rebuildingUi) return;
                 WidgetOptions.Edit(_settings, id).Chart = c;
                 WidgetEdited();
-            }, T("hw.chart.note")),
+            }),
+            Ui.Combo(T("hw.chart.mini"), charts, WidgetOptions.ChartMini(_settings, id),
+                     c => T(c == "temp" ? "hw.chart.temp" : "hw.chart.load"), c =>
+            {
+                if (_rebuildingUi) return;
+                WidgetOptions.Edit(_settings, id).ChartMini = c;
+                WidgetEdited();
+            }, T("hw.chart.mini.note")),
             Ui.Slider(T("hw.warn"), WidgetOptions.Warn(_settings, id), 60, 100, 1, v =>
             {
                 if (_rebuildingUi) return;

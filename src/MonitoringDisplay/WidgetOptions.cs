@@ -54,6 +54,9 @@ public sealed class WidgetStyle
     /// <summary>The same in the compact CPU and GPU card.</summary>
     public bool? AxisMini { get; set; }
 
+    /// <summary>CPU and GPU: what the chart of the compact card shows, "load" or "temp"; empty is the temperature.</summary>
+    public string ChartMini { get; set; } = "";
+
     /// <summary>Game: the time under the chart ("−30 s" … "now"). Null is the default, shown.</summary>
     public bool? TimeAxis { get; set; }
 
@@ -88,6 +91,8 @@ public static class WidgetOptions
     public static string Chart(Config c, string id) => id == "fps"
         ? (Get(c, id).Chart == "fps" ? "fps" : "ft")
         : (Get(c, id).Chart == "temp" ? "temp" : "load");
+
+    public static string ChartMini(Config c, string id) => Get(c, id).ChartMini == "load" ? "load" : "temp";
 
     public static double Warn(Config c, string id) => Get(c, id).Warn is > 0 and var w ? w : id == "gpu" ? 83 : 85;
 
@@ -137,6 +142,7 @@ public static class WidgetOptions
     {
         color = Color(c, id),
         chart = Chart(c, id),
+        chartMini = id is "cpu" or "gpu" ? ChartMini(c, id) : null,
         warn = Warn(c, id),
         secondary = ShowSecondary(c, id),
         model = ShowModel(c, id),

@@ -52,7 +52,45 @@ public sealed class PanelView : WebView2
         };
 
         Loaded += async (_, _) => await InitAsync();
+        SizeChanged += (_, _) => QueueCorners();
+        Loaded += (_, _) => QueueCorners();
+        DpiChanged += (_, _) => QueueCorners();
     }
+
+    /// <summary>
+    /// Radius of the rounded corners, in device-independent units; 0 leaves the view square.
+    /// The view is a window of its own over WPF, so neither a rounded border nor a clip of WPF
+    /// reaches it: its window gets a rounded region instead, the card radius of the settings
+    /// window for the canvas. The region has no smoothing, which at 8 units is not seen.
+    /// </summary>
+    public double Corners { get; set; }
+
+    void QueueCorners()
+    {
+        if (Corners <= 0) return;
+        // окно браузера получает новый размер при раскладке, после события: регион ставится за ней
+        Dispatcher.BeginInvoke(ApplyCorners, System.Windows.Threading.DispatcherPriority.Render);
+    }
+
+    void ApplyCorners()
+    {
+        if (Handle == IntPtr.Zero || !GetClientRect(Handle, out var r) || r.Right <= 0 || r.Bottom <= 0) return;
+        int d = (int)Math.Round(2 * Corners * System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX);
+        // регион переходит окну; прежний система освобождает сама
+        SetWindowRgn(Handle, CreateRoundRectRgn(0, 0, r.Right + 1, r.Bottom + 1, d, d), true);
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct RECT { public int Left, Top, Right, Bottom; }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
 
     async Task InitAsync()
     {
