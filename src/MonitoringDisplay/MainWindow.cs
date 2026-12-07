@@ -243,10 +243,17 @@ public sealed partial class MainWindow : Window
 
         // ---- справа холст: копия панели с пропорциями экрана 16:9
         _canvasHost = new Grid { Margin = new Thickness(0, 12, 12, 12) };
-        _canvas.Corners = TryFindResource("CardCorner") is CornerRadius corner ? corner.TopLeft : 8;
-        _canvas.HorizontalAlignment = HorizontalAlignment.Center;
-        _canvas.VerticalAlignment = VerticalAlignment.Top;
+        PrepareCanvas();
         _canvasHost.Children.Add(_canvas);
+        _host.PreviewRecreated += view =>
+        {
+            // браузер холста умер: новый холст встаёт на место прежнего, тот Host закрывает сам
+            _canvasHost.Children.Remove(_canvas);
+            _canvas = view;
+            PrepareCanvas();
+            _canvasHost.Children.Add(_canvas);
+            FitCanvas();
+        };
         _canvasHost.SizeChanged += (_, _) => FitCanvas();
         Grid.SetRow(_canvasHost, 1);
         Grid.SetColumn(_canvasHost, 2);
@@ -358,6 +365,14 @@ public sealed partial class MainWindow : Window
     /// Sizes the canvas copy to the panel's 16:9 inside the column. WebView2 draws in a window
     /// of its own and cannot be scaled by WPF, so it gets the size itself.
     /// </summary>
+    void PrepareCanvas()
+    {
+        _canvas.Corners = TryFindResource("CardCorner") is CornerRadius corner ? corner.TopLeft : 8;
+        _canvas.HorizontalAlignment = HorizontalAlignment.Center;
+        _canvas.VerticalAlignment = VerticalAlignment.Top;
+        _canvas.Visibility = WindowState == WindowState.Minimized ? Visibility.Hidden : Visibility.Visible;
+    }
+
     void FitCanvas()
     {
         double w = _canvasHost.ActualWidth, h = _canvasHost.ActualHeight;

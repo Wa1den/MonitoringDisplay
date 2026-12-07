@@ -13,7 +13,7 @@ using MonitoringDisplay.Text;
 namespace MonitoringDisplay;
 
 /// <summary>Options from the command line.</summary>
-public sealed record RunOptions(bool Sandbox, string? PanelDir, int ExitAfterSeconds, bool FakeGame);
+public sealed record RunOptions(bool Sandbox, string? PanelDir, int ExitAfterSeconds, bool FakeGame, int KillBrowserAfterSeconds = 0);
 
 /// <summary>
 /// Collects the sources once a second and hands the page one message with everything on it.
@@ -233,12 +233,71 @@ public sealed class Host : IDisposable
         return view;
     }
 
+    /// <summary>The canvas was created anew after its browser died: the window puts it in place of the old one.</summary>
+    public event Action<PanelView>? PreviewRecreated;
+
+    bool _recreating;
+    readonly Queue<DateTime> _recreated = new();
+
+    /// <summary>
+    /// The browser behind the page is gone. Both copies share it, so both report: they are
+    /// created anew once, 2 s later, each with a new browser; the history comes back with their
+    /// "ready". Five recreations in ten minutes stop the attempts, so a browser that dies on
+    /// every start does not spin the program; the journal says so.
+    /// </summary>
+    void OnBrowserLost(PanelView _)
+    {
+        if (_recreating) return;
+        var now = DateTime.UtcNow;
+        while (_recreated.Count > 0 && now - _recreated.Peek() > TimeSpan.FromMinutes(10)) _recreated.Dequeue();
+        if (_recreated.Count >= 5)
+        {
+            Log.Write("панель", "браузер WebView2 падает снова и снова, панель больше не пересоздаётся до перезапуска программы");
+            return;
+        }
+        _recreating = true;
+        _recreated.Enqueue(now);
+
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            _recreating = false;
+            RecreateViews();
+        };
+        timer.Start();
+    }
+
+    void RecreateViews()
+    {
+        bool hadPreview = _views.Any(v => v.IsPreview);
+        foreach (var old in _views)
+        {
+            old.Message -= OnPageMessage;
+            old.BrowserLost -= OnBrowserLost;
+            _eqWanted.Remove(old);
+        }
+        var oldPreviews = _views.Where(v => v.IsPreview).ToList();
+        _views.Clear();
+
+        AddView(_window.RecreateView());
+        if (hadPreview)
+        {
+            var preview = CreatePreview();
+            PreviewRecreated?.Invoke(preview);
+        }
+        foreach (var old in oldPreviews)
+            try { old.Dispose(); } catch (Exception ex) { Log.Write("панель", "прежний холст не закрылся: " + ex.Message); }
+        Log.Write("панель", "страница создана заново");
+    }
+
     readonly List<PanelView> _views = new();
     Dictionary<string, object?>? _last;
 
     void AddView(PanelView view)
     {
         view.Message += OnPageMessage;
+        view.BrowserLost += OnBrowserLost;
         view.IsVisibleChanged += (_, e) =>
         {
             // Скрытая копия страницы (холст в свёрнутом окне, панель без экрана) данных не
@@ -701,9 +760,22 @@ public sealed class Host : IDisposable
     async Task SandboxLoop(CancellationToken token)
     {
         var start = DateTime.UtcNow;
+        bool killed = false;
         while (!token.IsCancellationRequested)
         {
             try { await Task.Delay(5000, token); } catch (OperationCanceledException) { return; }
+            // --kill-browser: проверка восстановления после падения браузера, как от хука RivaTuner
+            if (!killed && _options.KillBrowserAfterSeconds > 0 && DateTime.UtcNow - start >= TimeSpan.FromSeconds(_options.KillBrowserAfterSeconds))
+            {
+                killed = true;
+                try
+                {
+                    uint pid = _window.View.CoreWebView2?.BrowserProcessId ?? 0;
+                    Log.Write("песочница", "процесс браузера " + pid + " завершается");
+                    if (pid != 0) System.Diagnostics.Process.GetProcessById((int)pid).Kill();
+                }
+                catch (Exception ex) { Log.Write("песочница", "браузер не завершён: " + ex.Message); }
+            }
             try
             {
                 await _window.View.SnapshotAsync(Path.Combine(Config.Folder, "panel.png"));

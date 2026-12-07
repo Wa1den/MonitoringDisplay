@@ -30,6 +30,9 @@ public sealed class PanelView : WebView2
 
     public bool Ready { get; private set; }
 
+    /// <summary>The browser process is gone: this control cannot come back and must be replaced by a new one.</summary>
+    public event Action<PanelView>? BrowserLost;
+
     /// <summary>The cover of the playing track by its key, for https://panel.local/cover?k=…</summary>
     public static Func<string, (byte[] Data, string Mime)?>? Covers { get; set; }
 
@@ -147,8 +150,17 @@ public sealed class PanelView : WebView2
         core.NavigationStarting += (_, _) => Ready = false;
         core.ProcessFailed += (_, e) =>
         {
-            Log.Write("панель", "процесс WebView2 упал: " + e.ProcessFailedKind + ", страница перезагружается");
             Ready = false;
+            // Упал процесс браузера: ядро мёртвое, Reload ничего не делает, и WebView2 требует
+            // новый элемент. 07.12.2026 так панель и холст рабочей копии остались чёрными:
+            // дамп показал хук RivaTuner (RTSSHooks64.dll) в новом процессе msedgewebview2.
+            if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+            {
+                Log.Write("панель", "процесс браузера WebView2 завершился, " + (IsPreview ? "холст" : "панель") + " создаётся заново");
+                Dispatcher.BeginInvoke(() => BrowserLost?.Invoke(this));
+                return;
+            }
+            Log.Write("панель", "процесс WebView2 упал: " + e.ProcessFailedKind + ", страница перезагружается");
             Dispatcher.BeginInvoke(() => { try { CoreWebView2?.Reload(); } catch { } });
         };
 
