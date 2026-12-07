@@ -451,7 +451,7 @@ public sealed class Host : IDisposable
         var msg = new Dictionary<string, object?>
         {
             ["s"] = s,
-            ["L"] = _config.PanelLayout.ToDictionary(kv => kv.Key, kv => kv.Value.Select(x => new { m = x.Main, t = x.Trigger }).ToArray()),
+            ["L"] = _config.PanelLayout.ToDictionary(kv => kv.Key, kv => kv.Value.Select(x => new { m = x.Main, t = x.Triggers }).ToArray()),
             ["W"] = WidgetOptions.ForPage(_config),
         };
         if (extra != null) foreach (var (k, v) in extra) msg[k] = v;

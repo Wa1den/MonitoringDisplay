@@ -51,8 +51,14 @@ public sealed class WidgetStyle
     /// </summary>
     public bool? Axis { get; set; }
 
-    /// <summary>The same in a small place: the compact CPU and GPU card, the game card two columns wide.</summary>
+    /// <summary>The same in the compact CPU and GPU card.</summary>
     public bool? AxisMini { get; set; }
+
+    /// <summary>Game: the time under the chart ("−30 s" … "now"). Null is the default, shown.</summary>
+    public bool? TimeAxis { get; set; }
+
+    /// <summary>Game: the chart drawn as "bars" instead of a line; empty is the line.</summary>
+    public string ChartStyle { get; set; } = "";
 }
 
 /// <summary>Defaults of the widget settings and the colours to choose from.</summary>
@@ -104,6 +110,10 @@ public static class WidgetOptions
     /// <summary>Widgets whose chart can show the numbers of its vertical scale.</summary>
     public static bool HasAxis(string id) => id is "cpu" or "gpu" or "fps";
 
+    public static bool TimeAxis(Config c) => Get(c, "fps").TimeAxis ?? true;
+
+    public static bool Bars(Config c) => Get(c, "fps").ChartStyle == "bars";
+
     public static bool Axis(Config c, string id, bool mini) =>
         (mini ? Get(c, id).AxisMini : Get(c, id).Axis) ?? id == "fps";
 
@@ -132,6 +142,8 @@ public static class WidgetOptions
         model = ShowModel(c, id),
         axis = HasAxis(id) ? Axis(c, id, false) : (bool?)null,
         axisMini = HasAxis(id) ? Axis(c, id, true) : (bool?)null,
+        xaxis = id != "fps" || TimeAxis(c),
+        bars = id == "fps" && Bars(c),
         // верх шкалы игры: 0 — по данным
         max = id != "fps" || DynamicScale(c) ? 0 : Chart(c, id) == "fps" ? FpsMax(c) : FrameMax(c)
     });

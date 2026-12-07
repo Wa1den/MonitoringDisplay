@@ -80,15 +80,24 @@ public sealed partial class MainWindow
     /// <summary>The program's mark (<see cref="AppIcon"/>), the same picture as the tray icon and the exe.</summary>
     public static BitmapSource Logo(int size) => AppIcon.Render(size);
 
+    /// <summary>The window backgrounds in the order the list shows them, as in CaseLight.</summary>
+    static readonly string[] Backdrops = { "mica", "micaalt", "acrylic" };
+
     /// <summary>
-    /// Mica Alt under the window. The Fluent theme sets Mica itself when it styles the window,
-    /// so the choice is written after it: once the handle exists and after every theme or
-    /// colour change, queued behind whatever the theme does with the same message.
+    /// The chosen material under the window, Mica Alt by default. The Fluent theme sets Mica
+    /// itself when it styles the window, so the choice is written after it: once the handle
+    /// exists and after every theme or colour change, queued behind whatever the theme does
+    /// with the same message.
     /// </summary>
     void ApplyBackdrop()
     {
         if (_hwnd == IntPtr.Zero) return;
-        int type = DWMSBT_TABBEDWINDOW;
+        int type = _settings.Backdrop switch
+        {
+            "mica" => DWMSBT_MAINWINDOW,
+            "acrylic" => DWMSBT_TRANSIENTWINDOW,
+            _ => DWMSBT_TABBEDWINDOW
+        };
         DwmSetWindowAttribute(_hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref type, sizeof(int));
 
         // с включённым в Windows цветом заголовков DWM заливает им полосу заголовка поверх содержимого
@@ -135,7 +144,9 @@ public sealed partial class MainWindow
     const int DWMWA_CAPTION_COLOR = 35;
     const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
     const int DWMWA_COLOR_NONE = unchecked((int)0xFFFFFFFE);
-    const int DWMSBT_TABBEDWINDOW = 4;   // Mica Alt
+    const int DWMSBT_MAINWINDOW = 2;      // Mica
+    const int DWMSBT_TRANSIENTWINDOW = 3; // акрил
+    const int DWMSBT_TABBEDWINDOW = 4;    // Mica Alt
     const int SM_CXSIZEFRAME = 32;
     const int SM_CXPADDEDBORDER = 92;
 

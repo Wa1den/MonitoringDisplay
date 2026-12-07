@@ -79,12 +79,20 @@ public sealed partial class MainWindow : Window
 
     public event Action? ExitRequested;
 
+    /// <summary>Screen and place the layout page opens on, from <c>--place game:0</c> of a test run.</summary>
+    public static (string Screen, int Index)? StartPlace { get; set; }
+
     public MainWindow(Config settings, Host host, bool sandbox, int startPage, bool startMinimized)
     {
         _settings = settings;
         _host = host;
         _sandbox = sandbox;
         _page = Math.Clamp(startPage, 0, Sections.Length - 1);
+        if (StartPlace is { } place && Layouts.Screens.Contains(place.Screen))
+        {
+            _screen = place.Screen;
+            _selected = place.Index;
+        }
 
         // Галка автозапуска показывает запись в Run, а не флаг в файле. Читается до снимка,
         // иначе окно сразу считало бы настройки изменёнными (Docs/Интерфейс.md, «Автозапуск»).
@@ -504,7 +512,9 @@ public sealed partial class MainWindow : Window
             string Name(string id) => kind == SlotKind.Small && id is "cpu" or "gpu" ? T("layout.compact", Layouts.Find(id)!.Title)
                                     : kind == SlotKind.Wide && id == "claude" ? T("layout.large", Layouts.Find(id)!.Title)
                                     : Layouts.Find(id)!.Title;
-            string summary = slot.Trigger.Length > 0 ? T("layout.summary", Name(slot.Main), Layouts.Find(slot.Trigger)!.Title) : Name(slot.Main);
+            string summary = slot.Triggers.Count > 0
+                ? T("layout.summary", Name(slot.Main), string.Join(", ", slot.Triggers.Select(t => Layouts.Find(t)!.Title)))
+                : Name(slot.Main);
 
             var head = new DockPanel { Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand };
             var chevron = new TextBlock { Text = open ? "" : "", FontFamily = Ui.IconFont, FontSize = 12, Foreground = Ui.FgDim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
@@ -528,26 +538,44 @@ public sealed partial class MainWindow : Window
             if (open)
             {
                 var mains = Layouts.Widgets.Where(w => w.Fits.Contains(kind)).Select(w => w.Id).ToList();
-                var triggers = new List<string> { "" };
-                triggers.AddRange(Layouts.Widgets.Where(w => w.HasCondition && w.Fits.Contains(kind)).Select(w => w.Id));
+                var triggerKind = Layouts.TriggerKind(kind);
+                var candidates = Layouts.Widgets.Where(w => w.HasCondition && w.Fits.Contains(triggerKind)).Select(w => w.Id).ToList();
 
                 var mainCombo = Ui.Combo(T("layout.widget"), mains, slot.Main, Name, id =>
                 {
                     if (_rebuildingUi) return;
                     slot.Main = id;
+                    slot.Triggers.Remove(id);
                     LayoutEdited(index);
+                    // списки по условию зависят от основного виджета; страница пересобирается после события списка
+                    Dispatcher.BeginInvoke(() => ShowPage(_page), DispatcherPriority.Input);
                 });
                 if (mainCombo is FrameworkElement m) m.Margin = new Thickness(0, 12, 0, 4);
                 children.Add(mainCombo);
 
-                if (triggers.Count > 1)
-                    children.Add(Ui.Combo(T("layout.trigger"), triggers, slot.Trigger,
+                // Виджеты по условию по порядку приоритета: следующий список появляется, когда
+                // выбран предыдущий; в каждом нет основного виджета и уже выбранных выше и ниже.
+                for (int k = 0; k <= slot.Triggers.Count && k < SlotConfig.MaxTriggers; k++)
+                {
+                    int at = k;
+                    string current = at < slot.Triggers.Count ? slot.Triggers[at] : "";
+                    var items = new List<string> { "" };
+                    items.AddRange(candidates.Where(id => id != slot.Main && (id == current || !slot.Triggers.Contains(id))));
+                    if (items.Count == 1) break;
+                    string label = at == 0 ? T("layout.trigger") : T("layout.trigger.next", at + 1);
+                    string note = at > 0 ? T("layout.trigger.order") : kind == SlotKind.Full ? T("layout.trigger.split") : T("layout.trigger.note");
+                    children.Add(Ui.Combo(label, items, current,
                         id => id.Length == 0 ? T("layout.trigger.none") : T("layout.trigger.item", Layouts.Find(id)!.Title, Layouts.Find(id)!.Condition), id =>
                         {
-                            if (_rebuildingUi) return;
-                            slot.Trigger = id;
+                            if (_rebuildingUi || id == current) return;
+                            if (id.Length == 0) slot.Triggers.RemoveAt(at);
+                            else if (at < slot.Triggers.Count) slot.Triggers[at] = id;
+                            else slot.Triggers.Add(id);
                             LayoutEdited(index);
-                        }, T("layout.trigger.note")));
+                            // следующий список появляется или пропадает вместе с этим выбором
+                            Dispatcher.BeginInvoke(() => ShowPage(_page), DispatcherPriority.Input);
+                        }, note));
+                }
             }
 
             var card = Card(children.ToArray());
@@ -1022,7 +1050,20 @@ public sealed partial class MainWindow : Window
                       WidgetEdited();
                   }, T("unit.ms"), T("game.ftmax.note")));
 
+        items.Add(Ui.Combo(T("game.style"), new[] { "line", "bars" }, WidgetOptions.Bars(_settings) ? "bars" : "line",
+                           s => T("game.style." + s), s =>
+        {
+            if (_rebuildingUi) return;
+            WidgetOptions.Edit(_settings, "fps").ChartStyle = s == "bars" ? "bars" : "";
+            WidgetEdited();
+        }, T("game.style.note")));
         items.Add(AxisCheck("fps", false, "game.axis"));
+        items.Add(Ui.Check(T("game.timeaxis"), WidgetOptions.TimeAxis(_settings), v =>
+        {
+            if (_rebuildingUi) return;
+            WidgetOptions.Edit(_settings, "fps").TimeAxis = v;
+            WidgetEdited();
+        }, T("game.timeaxis.note")));
 
         _stateGame = Ui.Value();
         items.Add(Ui.Readout(T("game.now"), _stateGame, T("game.now.note")));
@@ -1291,7 +1332,15 @@ public sealed partial class MainWindow : Window
                      v => { if (!_rebuildingUi) { _settings.StartMinimized = v; Touch(); } }),
             Ui.Check(T("general.tray"), _settings.MinimizeToTray,
                      v => { if (!_rebuildingUi) { _settings.MinimizeToTray = v; Touch(); } },
-                     T("general.tray.note")));
+                     T("general.tray.note")),
+            Ui.Combo(T("general.backdrop"), Backdrops, Backdrops.Contains(_settings.Backdrop) ? _settings.Backdrop : "micaalt",
+                     b => T("general.backdrop." + b), b =>
+            {
+                if (_rebuildingUi || b == _settings.Backdrop) return;
+                _settings.Backdrop = b;
+                ApplyBackdrop();
+                Touch();
+            }, T("general.backdrop.note")));
 
         var about = Card(
             Ui.Header(T("about.header")),
@@ -1326,6 +1375,7 @@ public sealed partial class MainWindow : Window
         bool languageChanged = _settings.Language != _saved.Language;
         bool panelLanguageChanged = _settings.PanelLanguage != _saved.PanelLanguage;
         _settings.CopyFrom(_saved);
+        ApplyBackdrop();
 
         if (panelLanguageChanged || languageChanged) _host.PanelLanguageChanged();
         if (languageChanged)

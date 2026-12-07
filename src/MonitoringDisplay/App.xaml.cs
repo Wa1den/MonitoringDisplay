@@ -14,7 +14,8 @@ namespace MonitoringDisplay;
 /// panel.png written every 5 s, so a test run disturbs neither the working copy nor the screen;
 /// <c>--exit-after &lt;s&gt;</c> ends a sandbox run; <c>--panel-dir &lt;folder&gt;</c> reads the page from
 /// disk; <c>--fake-game</c> feeds made-up game data to check the game layout; <c>--page &lt;n&gt;</c>
-/// opens the settings window on that section.
+/// opens the settings window on that section; <c>--place &lt;screen&gt;:&lt;n&gt;</c> opens the layout page
+/// on that screen with that place selected.
 /// </summary>
 public partial class App : Application
 {
@@ -62,6 +63,9 @@ public partial class App : Application
             Arg(e.Args, "--panel-dir") is string dir ? Path.GetFullPath(dir) : null,
             int.TryParse(Arg(e.Args, "--exit-after"), out int s) ? s : 0,
             e.Args.Contains("--fake-game"));
+
+        if (Arg(e.Args, "--place")?.Split(':') is [var placeScreen, var placeIndex] && int.TryParse(placeIndex, out int placeAt))
+            MonitoringDisplay.MainWindow.StartPlace = (placeScreen, placeAt);
 
         _host = new Host(options, config);
         _window = new MainWindow(config, _host, options.Sandbox,

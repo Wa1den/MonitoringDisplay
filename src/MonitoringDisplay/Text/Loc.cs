@@ -25,7 +25,7 @@ public static class Loc
     /// old file would hide a reworded string; a mismatched version rewrites the two built-in
     /// files, added languages are left alone.
     /// </summary>
-    const string Version = "2";
+    const string Version = "3";
 
     const string VersionKey = "_version";
     const string NameKey = "_name";
@@ -262,8 +262,8 @@ public static class Loc
         ("layout.screen", "Экран", "Screen"),
         ("layout.screen.note", "Основной экран показан всегда, игровой — пока идёт игра в полноэкранном режиме. Тот же выбор стоит над холстом.",
                                "The main screen is always shown, the game screen while a game runs full screen. The same choice is above the canvas."),
-        ("layout.note", "Место выбирается щелчком по карточке на холсте. Виджет «по условию» встаёт на место основного, пока выполнено его условие, остальные карточки не двигаются.",
-                        "A place is chosen by clicking its card on the canvas. A conditional widget takes the place of the main one while its condition holds; the other cards stay where they are."),
+        ("layout.note", "Место выбирается щелчком по карточке на холсте. Виджет «по условию» встаёт на место основного, пока выполнено его условие, остальные карточки не двигаются. Таких виджетов у места до трёх; виджет, который уже есть на экране, второй раз не выходит.",
+                        "A place is chosen by clicking its card on the canvas. A conditional widget takes the place of the main one while its condition holds; the other cards stay where they are. A place takes up to three of them; a widget already on the screen does not come out twice."),
         ("layout.compact", "{0}, компактный", "{0}, compact"),
         ("layout.large", "{0}, крупный", "{0}, large"),
         ("layout.summary", "{0} · по условию {1}", "{0} · conditional {1}"),
@@ -271,6 +271,11 @@ public static class Loc
         ("layout.trigger", "По условию", "Conditional"),
         ("layout.trigger.note", "Пока условие не выполнено, на месте стоит основной виджет. Как виджет по условию выглядит, показывает галка «По условию» над холстом.",
                                 "While the condition does not hold, the main widget stays in the place. The Conditional box above the canvas shows how the conditional widget looks."),
+        ("layout.trigger.next", "По условию, {0}-й", "Conditional, no. {0}"),
+        ("layout.trigger.order", "Если выполнено несколько условий, на панели виджет из списка выше.",
+                                 "When several conditions hold, the panel shows the widget from the list above."),
+        ("layout.trigger.split", "Пока условие выполнено, игра сужается до двух третей ширины, а виджет встаёт справа на свободную треть. Галка «По условию» над холстом показывает, как это выглядит.",
+                                 "While the condition holds, the game narrows to two thirds of the width and the widget takes the free third on the right. The Conditional box above the canvas shows how it looks."),
         ("layout.trigger.none", "нет", "none"),
         ("layout.trigger.item", "{0}, когда {1}", "{0} when {1}"),
 
@@ -357,6 +362,14 @@ public static class Loc
         ("game.ftmax.note", "Кадры дольше этого значения упираются в верх графика. При 40 мс видны фризы до 25 кадров в секунду; на слабой игре шкалу стоит поднять.",
                             "Frames longer than this hit the top of the chart. At 40 ms stutters down to 25 frames per second are seen; for a demanding game raise the scale."),
         ("game.axis", "Шкала графика", "Chart scale"),
+        ("game.style", "Вид графика", "Chart style"),
+        ("game.style.line", "Линия", "Line"),
+        ("game.style.bars", "Столбики", "Bars"),
+        ("game.style.note", "Столбик на каждую точку графика: у времени кадра — худший кадр за 0,2 с, у FPS — среднее за 3 с.",
+                            "A bar for every point of the chart: the worst frame in 0.2 s for frame time, the average over 3 s for FPS."),
+        ("game.timeaxis", "Время под графиком", "Time under the chart"),
+        ("game.timeaxis.note", "Подписи начала и конца отрезка времени по краям под графиком, например «−30 s» и «now». Без них график выше.",
+                               "The start and end of the time span at the ends under the chart, such as “−30 s” and “now”. Without them the chart is taller."),
         ("game.now", "Сейчас", "Now"),
         ("game.now.note", "Игрой считается программа на переднем плане, окно которой закрывает весь экран и для которой RivaTuner Statistics Server считает кадры.",
                           "A game is the program in the foreground whose window covers the whole screen and whose frames RivaTuner Statistics Server counts."),
@@ -525,6 +538,12 @@ public static class Loc
         ("general.tray", "Сворачивать в трей", "Minimise to tray"),
         ("general.tray.note", "Крестик и сворачивание прячут окно в трей, панель продолжает работать. Выход — через меню значка в трее.",
                               "The close button and minimising hide the window in the tray, and the panel goes on working. Exit is in the tray icon's menu."),
+        ("general.backdrop", "Фон окна", "Window background"),
+        ("general.backdrop.note", "Материал, которым Windows заполняет фон окна. Mica и Mica Alt окрашены в цвет обоев рабочего стола, Mica Alt сильнее. Сквозь акрил размыто видны окна позади.",
+                                  "The material Windows fills the window background with. Mica and Mica Alt are tinted with the colour of the desktop wallpaper, Mica Alt more strongly. Acrylic shows the windows behind, blurred."),
+        ("general.backdrop.mica", "Mica", "Mica"),
+        ("general.backdrop.micaalt", "Mica Alt", "Mica Alt"),
+        ("general.backdrop.acrylic", "Акрил", "Acrylic"),
         ("general.language", "Язык программы", "Program language"),
         ("general.language.note", "Окно настроек, меню значка и описание погоды на панели. Свой перевод кладётся файлом в папку переводов.",
                                   "The settings window, the icon menu and the weather description on the panel. A translation of your own goes into the translations folder as a file."),
