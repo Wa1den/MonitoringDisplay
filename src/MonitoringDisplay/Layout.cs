@@ -15,14 +15,23 @@ public enum SlotKind
 }
 
 /// <summary>
-/// One place on a screen: the widget shown there, and the one that takes its place while its
-/// condition holds. The trigger replaces the main widget in the same place, so the other cards
-/// never move (the user's request of 05.12.2026: the player swapping places with memory confused).
+/// One place on a screen: the widget shown there, and up to three that come forward while
+/// their condition holds, in order of priority: of several conditions met, the first wins.
+/// A trigger replaces the main widget in the same place, so the other cards never move (the
+/// user's request of 05.12.2026: the player swapping places with memory confused). In the
+/// full-width place the game narrows to two thirds instead, and the trigger takes the third
+/// it frees (the user's request of 07.12.2026).
 /// </summary>
 public sealed class SlotConfig
 {
+    public const int MaxTriggers = 3;
+
     public string Main { get; set; } = "";
-    public string Trigger { get; set; } = "";
+    public List<string> Triggers { get; set; } = new();
+
+    /// <summary>The single trigger of files before 0.12.0; read once into <see cref="Triggers"/>, never written.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Trigger { get; set; }
 }
 
 /// <summary>A widget the panel can show, where it fits and whether a condition brings it forward.</summary>
@@ -87,14 +96,20 @@ public static class Layouts
         [Main] = new()
         {
             new() { Main = "cpu" }, new() { Main = "gpu" },
-            new() { Main = "mem" }, new() { Main = "disks", Trigger = "player" }, new() { Main = "claude" },
+            new() { Main = "mem" }, new() { Main = "disks", Triggers = { "player" } }, new() { Main = "claude" },
         },
         [Game] = new()
         {
             new() { Main = "fps" },
-            new() { Main = "cpu" }, new() { Main = "gpu" }, new() { Main = "mem", Trigger = "player" },
+            new() { Main = "cpu" }, new() { Main = "gpu" }, new() { Main = "mem", Triggers = { "player" } },
         },
     };
+
+    /// <summary>
+    /// The size a trigger of the place is drawn at: the place itself, except the full-width
+    /// one, where the trigger takes the third the narrowed game frees.
+    /// </summary>
+    public static SlotKind TriggerKind(SlotKind kind) => kind == SlotKind.Full ? SlotKind.Small : kind;
 
     /// <summary>
     /// Brings a layout read from disk to the current geometry: missing screens and places get
@@ -114,8 +129,12 @@ public static class Layouts
             {
                 var slot = i < have.Count && have[i] != null ? have[i] : defaults[screen][i];
                 string main = Fits(slot.Main, geometry[i]) ? slot.Main : defaults[screen][i].Main;
-                string trigger = Fits(slot.Trigger, geometry[i]) && Find(slot.Trigger)?.HasCondition == true ? slot.Trigger : "";
-                slots.Add(new SlotConfig { Main = main, Trigger = trigger });
+                var wanted = (slot.Triggers ?? new List<string>()).ToList();
+                if (wanted.Count == 0 && !string.IsNullOrEmpty(slot.Trigger)) wanted.Add(slot.Trigger);
+                var kind = TriggerKind(geometry[i]);
+                var triggers = wanted.Where(t => Fits(t, kind) && Find(t)?.HasCondition == true && t != main)
+                                     .Distinct().Take(SlotConfig.MaxTriggers).ToList();
+                slots.Add(new SlotConfig { Main = main, Triggers = triggers });
             }
             result[screen] = slots;
         }

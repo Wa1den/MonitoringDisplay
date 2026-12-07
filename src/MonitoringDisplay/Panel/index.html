@@ -159,6 +159,13 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .fpsBig span{font-size:48px;font-weight:700;letter-spacing:.1em;color:var(--t2);margin-top:24px}
 .game .stats{grid-template-columns:repeat(5,1fr)}
 .game .v{font-size:72px}
+/* игра на две трети ширины, пока справа виджет по условию: FPS мельче, из показателей
+   остаются 1% low, время кадра и GPU; CPU и видеопамять есть в карточках нижнего ряда */
+.narrow .game{gap:0 40px}
+.narrow .fpsBig b{font-size:200px}
+.narrow .fpsBig span{font-size:42px;margin-top:18px}
+.narrow .game .stats{grid-template-columns:repeat(3,1fr)}
+.narrow .game .stats > div:nth-child(n+4){display:none}
 
 /* компактные CPU / GPU в игре */
 .mini .top{display:flex;align-items:center;gap:30px}
@@ -517,7 +524,8 @@ const POINTS = {ft: NFT, fpsh: 300};
 /// График по одному или нескольким рядам. data-chart — ключи через запятую, data-colors —
 /// цвета рядов (по умолчанию --c), data-max="auto" — масштаб по данным не ниже data-floor,
 /// data-noy — без подписей вертикальной оси: линия идёт на всю ширину карточки,
-/// data-smooth — сколько точек усредняется в одну, и линия тогда плавная.
+/// data-smooth — сколько точек усредняется в одну, и линия тогда плавная, data-bars —
+/// столбики вместо линии.
 function drawChart(el, raw, end){
   const W = el.clientWidth, Ht = el.clientHeight;
   if (W < 20 || Ht < 20) return;
@@ -551,8 +559,22 @@ function drawChart(el, raw, end){
   if (inside) lines.forEach((g, i) => labels += `<text class="in" x="30" y="${Math.min(Ht - 10, Math.max(T + 26, y(g) + 11))}">${label(g, i)}</text>`);
   else if (!noy) lines.forEach((g, i) => s += `<text x="${Lm - 14}" y="${y(g) + 11}" text-anchor="end">${label(g, i)}</text>`);
 
+  // столбики: точка — столбик от низа шкалы, все одним контуром; пропуск — просто нет столбика
+  if ('bars' in el.dataset){
+    const w = Math.max(1.5, pw / (n - 1) * b * .7), base = y(min);
+    series.forEach((data, k) => {
+      let d = '';
+      data.forEach(([pos, v]) => {
+        if (v == null) return;
+        const l = Math.max(Lm, x(pos) - w / 2), r = Math.min(W - R, x(pos) + w / 2), top = Math.min(base - 2, y(v));
+        d += `M${l.toFixed(1)},${base.toFixed(1)}V${top.toFixed(1)}H${r.toFixed(1)}V${base.toFixed(1)}Z`;
+      });
+      if (d) s += `<path d="${d}" fill="${colors[k] || colors[0]}" fill-opacity=".85"/>`;
+    });
+  }
+
   // пропуски (нет данных, пауза игры) рвут линию, а не тянут её к нулю
-  series.forEach((data, k) => {
+  else series.forEach((data, k) => {
     const color = colors[k] || colors[0];
     let seg = [];
     const flush = () => {
@@ -727,18 +749,31 @@ function renderPlayer(){
   });
 }
 
-/// Какой экран и какие карточки сейчас на панели. Виджет по условию встаёт на место основного,
-/// остальные карточки не двигаются. CPU и GPU в малом месте — компактные карточки.
+/// Какой экран и какие карточки сейчас на панели. У места до трёх виджетов по условию по
+/// порядку приоритета: выходит первый, чьё условие выполнено (на холсте с галкой «По условию» —
+/// первый в списке). Он встаёт на место основного, остальные карточки не двигаются; в месте на
+/// всю ширину игра сужается до четырёх колонок, а виджет встаёт справа на две. CPU и GPU в
+/// месте на две колонки — компактные карточки.
 function plan(){
   const screen = PREVIEW ? P.screen : (S.scene === 'game' ? 'game' : 'main');
   const active = S.active || {};
-  const slots = (L[screen] || []).map((slot, i) => {
+  const variant = (id, span) => (id === 'cpu' || id === 'gpu') && span === 2 ? id + 'Mini' : id === 'claude' && span === 3 ? 'claudeWide' : id;
+  const slots = [], places = L[screen] || [];
+  // виджет, который уже на экране — основным в другом месте или по условию в месте выше, —
+  // второй раз не выходит: место берёт следующий по приоритету
+  const used = new Set();
+  const free = (id, i) => !used.has(id) && !places.some((p, j) => j !== i && p.m === id);
+  places.forEach((slot, i) => {
     const span = GEOMETRY[screen][i] || 2;
-    const useTrigger = slot.t && (active[slot.t] || (PREVIEW && P.force));
-    let id = useTrigger ? slot.t : slot.m;
-    if ((id === 'cpu' || id === 'gpu') && span === 2) id += 'Mini';
-    if (id === 'claude' && span === 3) id = 'claudeWide';
-    return {id, span, trigger: useTrigger};
+    const ts = Array.isArray(slot.t) ? slot.t : slot.t ? [slot.t] : [];
+    const t = ts.find(id => active[id] && free(id, i)) || (PREVIEW && P.force ? ts.find(id => free(id, i)) : null);
+    if (t) used.add(t);
+    if (t && span === 6){
+      slots.push({id: variant(slot.m, 4), span: 4, index: i, narrow: true});
+      slots.push({id: variant(t, 2), span: 2, index: i, trigger: true});
+    } else {
+      slots.push({id: variant(t || slot.m, span), span, index: i, trigger: !!t});
+    }
   });
   return {screen, slots, sel: PREVIEW ? P.sel : -1, W};
 }
@@ -751,9 +786,9 @@ function applyColors(){
 }
 
 /// Настройки виджета на его карточке: что показывает график, порог «горячо» у кольца, вторая
-/// температура и модель у CPU и GPU, график игры и верх его шкалы, подписи шкалы графика —
-/// отдельно для большой карточки и для малого места (компактная карточка CPU и GPU, игра в
-/// месте на две колонки).
+/// температура и модель у CPU и GPU, график игры, его вид (линия или столбики), верх его шкалы
+/// и подпись времени под ним, подписи шкалы графика — у CPU и GPU отдельно для большой и
+/// компактной карточки.
 function applyOptions(el, id, span){
   const base = id.replace('Mini', ''), o = W[base];
   if (!o) return;
@@ -782,6 +817,12 @@ function applyOptions(el, id, span){
     plot.dataset.chart = id + '.temp';
     plot.dataset.min = 30; plot.dataset.max = 100; plot.dataset.grid = '30,100'; plot.dataset.unit = '°';
   }
+  // компактная карточка по умолчанию рисует температуру, по выбору — загрузку
+  if ((id === 'cpuMini' || id === 'gpuMini') && o.chartMini === 'load'){
+    const plot = el.querySelector('.plot');
+    plot.dataset.chart = base + '.load';
+    plot.dataset.min = 0; plot.dataset.max = 100; plot.dataset.grid = '0,50,100'; plot.dataset.unit = '%';
+  }
 
   if (id === 'fps'){
     const plot = el.querySelector('[data-chart="ft"]');
@@ -803,6 +844,9 @@ function applyOptions(el, id, span){
       plot.dataset.max = 'auto';
       plot.dataset.grid = 'auto';
     }
+    // подпись времени под графиком («−30 s» … «now») и вид графика
+    if (o.xaxis === false){ plot.dataset.xl = ''; delete plot.dataset.xlk; }
+    if (o.bars) plot.dataset.bars = '';
   }
 }
 
@@ -811,12 +855,14 @@ function layout(){
   if (key === shown) return;
   shown = key;
   grid.innerHTML = '';
-  p.slots.forEach((slot, i) => {
+  p.slots.forEach(slot => {
+    const i = slot.index;
     const tpl = document.querySelector(`#pool [data-w="${slot.id}"]`);
     const el = tpl ? tpl.cloneNode(true) : document.createElement('section');
     if (!tpl) el.className = 'card';
     el.style.gridColumn = `span ${slot.span}`;
     el.dataset.slot = i;
+    if (slot.narrow) el.classList.add('narrow');
     applyOptions(el, slot.id, slot.span);
     // подсказка блока показателя — по его значению, чтобы она была и над единицей или подписью
     if (PREVIEW) el.querySelectorAll('.v, .stats > div').forEach(b => {

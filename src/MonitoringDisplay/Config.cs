@@ -104,6 +104,9 @@ public sealed class Config
     public bool StartMinimized { get; set; }
     public bool MinimizeToTray { get; set; } = true;
 
+    /// <summary>The material under the settings window: "mica", "micaalt" or "acrylic", as in CaseLight.</summary>
+    public string Backdrop { get; set; } = "micaalt";
+
     /// <summary>
     /// Mirrors the Run key, read once at start; not stored, since autostart belongs to the
     /// machine and to one copy of the program (Docs/Интерфейс.md, «Автозапуск»).

@@ -24,7 +24,19 @@ public sealed class PanelWindow : Window
     IntPtr _hwnd;
     bool _inMove;
 
-    public PanelView View { get; }
+    readonly string? _panelDir;
+
+    public PanelView View { get; private set; }
+
+    /// <summary>A new copy of the page in place of one whose browser died; the old one is disposed.</summary>
+    public PanelView RecreateView()
+    {
+        var old = View;
+        View = new PanelView(preview: false, devTools: _sandbox || _panelDir != null, _panelDir, _sandbox);
+        Content = View;
+        try { old.Dispose(); } catch (Exception ex) { Log.Write("панель", "прежняя панель не закрылась: " + ex.Message); }
+        return View;
+    }
 
     /// <summary>The user dragged the window: its new offset from the corner of the chosen screen, in pixels.</summary>
     public event Action<int, int>? Moved;
@@ -33,6 +45,7 @@ public sealed class PanelWindow : Window
     {
         _config = config;
         _sandbox = sandbox;
+        _panelDir = panelDir;
 
         Title = "MonitoringDisplay";
         WindowStyle = WindowStyle.None;

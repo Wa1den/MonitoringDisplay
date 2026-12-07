@@ -51,8 +51,17 @@ public sealed class WidgetStyle
     /// </summary>
     public bool? Axis { get; set; }
 
-    /// <summary>The same in a small place: the compact CPU and GPU card, the game card two columns wide.</summary>
+    /// <summary>The same in the compact CPU and GPU card.</summary>
     public bool? AxisMini { get; set; }
+
+    /// <summary>CPU and GPU: what the chart of the compact card shows, "load" or "temp"; empty is the temperature.</summary>
+    public string ChartMini { get; set; } = "";
+
+    /// <summary>Game: the time under the chart ("−30 s" … "now"). Null is the default, shown.</summary>
+    public bool? TimeAxis { get; set; }
+
+    /// <summary>Game: the chart drawn as "bars" instead of a line; empty is the line.</summary>
+    public string ChartStyle { get; set; } = "";
 }
 
 /// <summary>Defaults of the widget settings and the colours to choose from.</summary>
@@ -83,6 +92,8 @@ public static class WidgetOptions
         ? (Get(c, id).Chart == "fps" ? "fps" : "ft")
         : (Get(c, id).Chart == "temp" ? "temp" : "load");
 
+    public static string ChartMini(Config c, string id) => Get(c, id).ChartMini == "load" ? "load" : "temp";
+
     public static double Warn(Config c, string id) => Get(c, id).Warn is > 0 and var w ? w : id == "gpu" ? 83 : 85;
 
     public static bool ShowSecondary(Config c, string id) => !Get(c, id).HideSecondary;
@@ -103,6 +114,10 @@ public static class WidgetOptions
 
     /// <summary>Widgets whose chart can show the numbers of its vertical scale.</summary>
     public static bool HasAxis(string id) => id is "cpu" or "gpu" or "fps";
+
+    public static bool TimeAxis(Config c) => Get(c, "fps").TimeAxis ?? true;
+
+    public static bool Bars(Config c) => Get(c, "fps").ChartStyle == "bars";
 
     public static bool Axis(Config c, string id, bool mini) =>
         (mini ? Get(c, id).AxisMini : Get(c, id).Axis) ?? id == "fps";
@@ -127,11 +142,14 @@ public static class WidgetOptions
     {
         color = Color(c, id),
         chart = Chart(c, id),
+        chartMini = id is "cpu" or "gpu" ? ChartMini(c, id) : null,
         warn = Warn(c, id),
         secondary = ShowSecondary(c, id),
         model = ShowModel(c, id),
         axis = HasAxis(id) ? Axis(c, id, false) : (bool?)null,
         axisMini = HasAxis(id) ? Axis(c, id, true) : (bool?)null,
+        xaxis = id != "fps" || TimeAxis(c),
+        bars = id == "fps" && Bars(c),
         // верх шкалы игры: 0 — по данным
         max = id != "fps" || DynamicScale(c) ? 0 : Chart(c, id) == "fps" ? FpsMax(c) : FrameMax(c)
     });
