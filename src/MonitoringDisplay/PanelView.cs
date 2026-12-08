@@ -215,7 +215,10 @@ public sealed class PanelView : WebView2
         if (CoreWebView2 == null) return;
         var png = new MemoryStream();   // без using: брошенный снимок может дописать в поток позже
         await CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, png).WaitAsync(TimeSpan.FromSeconds(4));
-        File.WriteAllBytes(file, png.ToArray());
+        // через временный файл: снимок окна настроек читает canvas.png с тем же шагом в 5 с и
+        // попадал на недописанный файл, холста на снимке не было
+        File.WriteAllBytes(file + ".tmp", png.ToArray());
+        File.Move(file + ".tmp", file, overwrite: true);
     }
 
     Stream? OpenAsset(string path)
