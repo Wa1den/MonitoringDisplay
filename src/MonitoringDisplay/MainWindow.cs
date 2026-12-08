@@ -1576,10 +1576,15 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// The window at its own scale, with the canvas drawn in from the canvas.png of the same run:
+    /// the canvas is a window of its own, which a WPF snapshot does not see.
+    /// </summary>
     void Snap(string file)
     {
         if (Content is not FrameworkElement root || root.ActualWidth < 1) return;
         double w = root.ActualWidth, h = root.ActualHeight;
+        var dpi = VisualTreeHelper.GetDpi(this);
 
         // VisualBrush без Viewbox растягивает границы нарисованного, а не окно (заметка из VideoTrim)
         var visual = new DrawingVisual();
@@ -1588,8 +1593,23 @@ public sealed partial class MainWindow : Window
             dc.DrawRectangle(Ui.PanelSolid, null, new Rect(0, 0, w, h));
             dc.DrawRectangle(new VisualBrush(root) { Viewbox = new Rect(0, 0, w, h), ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.None },
                              null, new Rect(0, 0, w, h));
+
+            string canvasFile = Path.Combine(Config.Folder, "canvas.png");
+            if (_canvas.IsVisible && File.Exists(canvasFile) && _canvas.ActualWidth > 0)
+            {
+                var image = new BitmapImage();
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.StreamSource = new MemoryStream(File.ReadAllBytes(canvasFile));
+                image.EndInit();
+                var place = new Rect(_canvas.TransformToAncestor(root).Transform(new Point()), new Size(_canvas.ActualWidth, _canvas.ActualHeight));
+                dc.PushClip(new RectangleGeometry(place, _canvas.Corners, _canvas.Corners));
+                dc.DrawImage(image, place);
+                dc.Pop();
+            }
         }
-        var bmp = new RenderTargetBitmap((int)w, (int)h, 96, 96, PixelFormats.Pbgra32);
+        var bmp = new RenderTargetBitmap((int)Math.Round(w * dpi.DpiScaleX), (int)Math.Round(h * dpi.DpiScaleY),
+                                         dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
         bmp.Render(visual);
         var png = new PngBitmapEncoder();
         png.Frames.Add(BitmapFrame.Create(bmp));
