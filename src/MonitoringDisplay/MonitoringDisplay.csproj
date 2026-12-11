@@ -29,7 +29,7 @@
     <!-- Значок exe: рисунок AppIcon, выгруженный ключом make-icon программы. -->
     <ApplicationIcon>Icon.ico</ApplicationIcon>
 
-    <Version>0.12.0</Version>
+    <Version>0.13.0</Version>
     <Product>MonitoringDisplay</Product>
     <Authors>Wa1den</Authors>
     <Description>Панель мониторинга на отдельном экране</Description>

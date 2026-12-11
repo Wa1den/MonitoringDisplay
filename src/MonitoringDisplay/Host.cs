@@ -33,6 +33,7 @@ public sealed class Host : IDisposable
     readonly Config _config;
     readonly AidaSource _aida = new();
     readonly RtssSource _rtss = new();
+    string? _gameKey;   // список игр в окне, с которым RTSS получил его последний раз
     readonly MediaSource _media;
     readonly PingSource _ping;
     readonly BatterySource _headset = new("HeadsetSwitch");
@@ -601,6 +602,7 @@ public sealed class Host : IDisposable
         foreach (var d in _devices.Devices)
             if (d.Connected && !_config.HiddenBatteries.Contains(d.Id)) bats.Add(new { k = d.Kind, p = (int?)d.Percent, c = d.Charging });
         s["bats"] = bats;
+        s["batLow"] = Math.Clamp(_config.BatteryLow, 5, 50);
 
         var track = _media.Current;
         s["media"] = track == null ? null : new
@@ -612,6 +614,12 @@ public sealed class Host : IDisposable
         // условия виджетов «по условию»; у Claude источника пока нет
         s["active"] = new Dictionary<string, bool> { ["player"] = _media.Active, ["claude"] = _claude.Active, ["net"] = NetBusy(down, up) };
 
+        string gameKey = string.Join("|", _config.GameApps.Select(a => a.Path));
+        if (gameKey != _gameKey)
+        {
+            _gameKey = gameKey;
+            _rtss.GamePaths = new HashSet<string>(_config.GameApps.Select(a => a.Path), StringComparer.OrdinalIgnoreCase);
+        }
         var game = _options.FakeGame ? FakeGame() : _rtss.Take();
         double?[] frames = Array.Empty<double?>(), fpsHistory = Array.Empty<double?>();
         if (game is { } g)

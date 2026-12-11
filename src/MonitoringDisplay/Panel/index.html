@@ -624,7 +624,7 @@ function renderHeader(){
   // заряд: список от программы, у каждого устройства значок по виду; разметка меняется, только если изменилась
   const bats = Array.isArray(S.bats) ? S.bats : [];
   putHtml(document.getElementById('bats'), bats.map(b => {
-    const low = b.p != null && b.p > 0 && b.p < 20;
+    const low = b.p != null && b.p > 0 && b.p < (S.batLow || 20);
     return `<div class="bat${low ? ' low' : ''}${b.p == null ? ' nodata' : ''}" data-tip="bat.${BAT_ICONS[b.k] ? b.k : 'device'}">${BAT_ICONS[b.k] || BAT_ICONS.device}` +
       `<span>${b.p == null ? '—' : fmt(b.p) + '<small>%</small>'}</span>${b.c ? BOLT : ''}</div>`;
   }).join(''));
