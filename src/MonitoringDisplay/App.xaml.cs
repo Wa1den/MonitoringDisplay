@@ -14,7 +14,8 @@ namespace MonitoringDisplay;
 /// panel.png written every 5 s, so a test run disturbs neither the working copy nor the screen;
 /// <c>--exit-after &lt;s&gt;</c> ends a sandbox run; <c>--panel-dir &lt;folder&gt;</c> reads the page from
 /// disk; <c>--fake-game</c> feeds made-up game data to check the game layout; <c>--fake-batteries</c> puts made-up
-/// charge levels in the header; <c>--page &lt;n&gt;</c>
+/// charge levels in the header; <c>--fake-media</c> plays a made-up track with its own cover and
+/// spectrum; <c>--page &lt;n&gt;</c>
 /// opens the settings window on that section; <c>--place &lt;screen&gt;:&lt;n&gt;</c> opens the layout page
 /// on that screen with that place selected; <c>--kill-browser &lt;s&gt;</c> kills the WebView2 browser
 /// process after that many seconds, to check that the page comes back.
@@ -49,7 +50,11 @@ public partial class App : Application
         config.Language = Text.Loc.Language;
         config.PanelLanguage = Text.Loc.Known(config.PanelLanguage, "en");
 
-        _single = new Mutex(true, sandbox == null ? @"Local\MonitoringDisplaySingleInstance" : @"Local\MonitoringDisplaySandbox", out bool first);
+        // у каждой песочницы свой мьютекс: снимки README снимаются в нескольких песочницах сразу,
+        // иначе шесть проб по 11 минут шли бы час
+        string mutex = sandbox == null ? @"Local\MonitoringDisplaySingleInstance"
+                                       : @"Local\MonitoringDisplaySandbox-" + Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(Config.Folder.ToLowerInvariant())))[..12];
+        _single = new Mutex(true, mutex, out bool first);
         if (!first)
         {
             if (sandbox == null)
@@ -66,7 +71,8 @@ public partial class App : Application
             int.TryParse(Arg(e.Args, "--exit-after"), out int s) ? s : 0,
             e.Args.Contains("--fake-game"),
             int.TryParse(Arg(e.Args, "--kill-browser"), out int kill) ? kill : 0,
-            e.Args.Contains("--fake-batteries"));
+            e.Args.Contains("--fake-batteries"),
+            e.Args.Contains("--fake-media"));
 
         if (Arg(e.Args, "--place")?.Split(':') is [var placeScreen, var placeIndex] && int.TryParse(placeIndex, out int placeAt))
             MonitoringDisplay.MainWindow.StartPlace = (placeScreen, placeAt);
