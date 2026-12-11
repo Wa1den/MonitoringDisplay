@@ -2,6 +2,8 @@
 
 *[Русский](README.md)*
 
+[![Donate](https://img.shields.io/badge/Donate-Tribute-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)](https://web.tribute.tg/d/WaG)
+
 A monitoring panel for a secondary monitor, full screen or in a window. A ready build is on the
 [releases](https://github.com/Wa1den/MonitoringDisplay/releases) page.
 
