@@ -48,11 +48,29 @@ public sealed class MediaSource : IDisposable
     DateTime _coverRetryUntil;
     bool _logged;
 
-    public MediaSource(Func<int> holdSeconds)
+    /// <param name="fakeCover">A made-up cover: the source then plays a made-up track instead of
+    /// reading the system sessions, so README screenshots do not show the user's own music.</param>
+    public MediaSource(Func<int> holdSeconds, byte[]? fakeCover = null)
     {
         _holdSeconds = holdSeconds;
-        _thread = new Thread(Run) { IsBackground = true, Name = "media" };
+        if (fakeCover != null) SetCover(fakeCover, "image/png");
+        _thread = new Thread(fakeCover != null ? RunFake : Run) { IsBackground = true, Name = "media" };
         _thread.Start();
+    }
+
+    void RunFake()
+    {
+        var started = DateTime.UtcNow;
+        do
+        {
+            double position = (47 + (DateTime.UtcNow - started).TotalSeconds) % 214;
+            lock (_gate)
+            {
+                _track = new Track("Spotify", "Night Drive", "Neon Harbor", "Coastline", position, 214, true, _coverKey, _coverColor);
+                _lastPlaying = DateTime.UtcNow;
+            }
+        }
+        while (!_stop.WaitOne(PollMs));
     }
 
     /// <summary>The current track, or null when no player has a session.</summary>
@@ -186,6 +204,11 @@ public sealed class MediaSource : IDisposable
             }
         }
 
+        SetCover(data, mime);
+    }
+
+    void SetCover(byte[]? data, string? mime)
+    {
         string? color = data is { Length: > 0 } ? CoverColor.Dominant(data) : null;
 
         lock (_gate)

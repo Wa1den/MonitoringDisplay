@@ -9,9 +9,9 @@ On one screen: CPU and GPU temperatures and load with charts, memory, disks, net
 current track, Claude Code limits, weather and the charge of headphones, mouse and gamepad.
 Start a game and the panel switches to the game screen: FPS, frame time chart, 1 % low.
 
-![Main screen](docs/panel.png)
+![Main screen](docs/panel-en.png)
 
-![Panel during a game](docs/panel-game.png)
+![Panel during a game](docs/panel-game-en.png)
 
 ## Layout
 
@@ -20,13 +20,13 @@ added to it: the player while music is playing, Claude while a task is running, 
 while traffic is above a threshold. Such a widget takes the place of the main one, the other
 cards stay where they are.
 
-![Settings window](docs/settings.png)
+![Panel with the player](docs/panel-player-en.png)
+
+![Settings window](docs/settings-en.png)
 
 The right side of the settings window holds a live copy of the panel: click a card and choose
 what goes in it. Each widget has its own section: colour, chart, scale, value sources. The
 panel takes the whole selected screen or sits in a 16:9 window on top of other windows.
-
-The settings window is in Russian or English, the panel has its own language setting.
 
 ## Data sources
 
@@ -37,11 +37,24 @@ The settings window is in Russian or English, the panel has its own language set
   automatically, windowed games are added to a list in the settings;
 * Windows: network, disks, the track from system media sessions with its cover, audio for the
   player's equaliser;
-* Claude Code: sessions and their status. Limits are passed by a small Claude Code add-on,
-  without it the card shows "no limits";
+* Claude Code: sessions and their status, limits come from an add-on described
+  [below](#claude-limits);
 * charge: headphones and mouse come from my own programs HeadsetSwitch and MouseKeep. Without
   them the header shows the charge of Bluetooth devices and gamepads reported by Windows;
 * Open-Meteo: weather.
+
+## Claude limits
+
+Claude Code limits for 5 hours and the week are written to a file by a small add-on,
+[usage-share](claude/usage-share); without it the Claude card shows "no limits". To install,
+in a Claude Code terminal:
+
+```
+/plugin install usage-share --marketplace Wa1den/MonitoringDisplay
+```
+
+In the Claude app: "+" next to the prompt box → Plugins → Add marketplace
+`Wa1den/MonitoringDisplay` → Add plugin.
 
 ## Build
 

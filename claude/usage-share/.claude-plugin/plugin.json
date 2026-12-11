@@ -1,0 +1,8 @@
+{
+  "name": "usage-share",
+  "version": "0.2.0",
+  "author": {
+    "name": "Wa1den"
+  },
+  "description": "Writes Claude usage limits (5 hours and week) to ~/.claude/usage-share/usage.json for the MonitoringDisplay panel"
+}

@@ -13,7 +13,7 @@ using MonitoringDisplay.Text;
 namespace MonitoringDisplay;
 
 /// <summary>Options from the command line.</summary>
-public sealed record RunOptions(bool Sandbox, string? PanelDir, int ExitAfterSeconds, bool FakeGame, int KillBrowserAfterSeconds = 0, bool FakeBatteries = false);
+public sealed record RunOptions(bool Sandbox, string? PanelDir, int ExitAfterSeconds, bool FakeGame, int KillBrowserAfterSeconds = 0, bool FakeBatteries = false, bool FakeMedia = false);
 
 /// <summary>
 /// Collects the sources once a second and hands the page one message with everything on it.
@@ -336,7 +336,7 @@ public sealed class Host : IDisposable
         _config = config;
         _disks = new DiskSource(_config);
 
-        _media = new MediaSource(() => WidgetOptions.Hold(_config));
+        _media = new MediaSource(() => WidgetOptions.Hold(_config), options.FakeMedia ? DemoCover.Png() : null);
         PanelView.Covers = _media.Cover;
         _ping = new PingSource(() => _config.PingHost);
         _claude = new ClaudeSource(options.Sandbox ? Path.Combine(Config.Folder, "usage.json") : null);
@@ -704,13 +704,22 @@ public sealed class Host : IDisposable
             return;
         }
 
-        _audio.WantCapture();
-        bool any = _spectrum.Update(_audio);
-        if (!any && !_eqShown) return;   // тишина уже на странице: кадры не нужны
-        _eqShown = any;
-
         var levels = new int[EqBands];
-        for (int i = 0; i < EqBands; i++) levels[i] = (int)Math.Round(_spectrum.Levels[i] * 100);
+        if (_options.FakeMedia)
+        {
+            // выдуманный трек: спектр тоже выдуманный, басы громче верхов, звук не снимается
+            double t = Environment.TickCount64 / 1000.0;
+            for (int i = 0; i < EqBands; i++)
+                levels[i] = (int)Math.Round(Math.Clamp(88 - i * 2.2 + 14 * Math.Sin(t * 2.3 + i * .7) + _rnd.Next(-8, 9), 4, 100));
+        }
+        else
+        {
+            _audio.WantCapture();
+            bool any = _spectrum.Update(_audio);
+            if (!any && !_eqShown) return;   // тишина уже на странице: кадры не нужны
+            _eqShown = any;
+            for (int i = 0; i < EqBands; i++) levels[i] = (int)Math.Round(_spectrum.Levels[i] * 100);
+        }
         string json = JsonSerializer.Serialize(new { eq = levels });
         foreach (var v in _eqWanted) v.Post(json);
     }

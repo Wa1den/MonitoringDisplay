@@ -1,0 +1,16 @@
+{
+  "name": "monitoringdisplay",
+  "owner": {
+    "name": "Wa1den"
+  },
+  "metadata": {
+    "description": "Claude Code mods for MonitoringDisplay"
+  },
+  "plugins": [
+    {
+      "name": "usage-share",
+      "source": "./claude/usage-share",
+      "description": "Writes Claude usage limits to ~/.claude/usage-share/usage.json for the MonitoringDisplay panel"
+    }
+  ]
+}
