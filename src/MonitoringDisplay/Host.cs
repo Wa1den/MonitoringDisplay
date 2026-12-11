@@ -13,7 +13,8 @@ using MonitoringDisplay.Text;
 namespace MonitoringDisplay;
 
 /// <summary>Options from the command line.</summary>
-public sealed record RunOptions(bool Sandbox, string? PanelDir, int ExitAfterSeconds, bool FakeGame, int KillBrowserAfterSeconds = 0, bool FakeBatteries = false, bool FakeMedia = false);
+public sealed record RunOptions(bool Sandbox, string? PanelDir, int ExitAfterSeconds, bool FakeGame, int KillBrowserAfterSeconds = 0, bool FakeBatteries = false, bool FakeMedia = false,
+                                (int W, int H)? PanelSize = null, bool FakeProcs = false);
 
 /// <summary>
 /// Collects the sources once a second and hands the page one message with everything on it.
@@ -27,7 +28,7 @@ public sealed class Host : IDisposable
     const int FrameHistoryLength = 150;   // 30 секунд по 0,2 с
     const int FpsHistoryLength = 300;     // 5 минут по секунде
 
-    static readonly string[] Charted = { "cpu.load", "gpu.load", "cpu.temp", "gpu.temp", "net.down", "net.up" };
+    static readonly string[] Charted = { "cpu.load", "gpu.load", "cpu.temp", "gpu.temp", "net.down", "net.up", "ram.pct", "vram.pct", "ram.temp", "vram.temp" };
 
     readonly RunOptions _options;
     readonly Config _config;
@@ -44,6 +45,7 @@ public sealed class Host : IDisposable
     DateTime _headsetSeen = DateTime.UtcNow, _mouseSeen = DateTime.UtcNow;
     static readonly TimeSpan AbsentAfter = TimeSpan.FromSeconds(10);
     readonly ClaudeSource _claude;
+    readonly ProcessSource _procs;
     readonly AudioSource _audio = new();
     readonly Spectrum _spectrum = new(EqBands);
     readonly DispatcherTimer _eqTimer = new() { Interval = TimeSpan.FromMilliseconds(1000.0 / EqFps) };
@@ -53,6 +55,7 @@ public sealed class Host : IDisposable
     /// <summary>Bands of the equalizer and how often they go to the page.</summary>
     const int EqBands = 28, EqFps = 30;
     DateTime _netBusySince = DateTime.MinValue, _netBusyUntil = DateTime.MinValue;
+    DateTime _cpuBusySince = DateTime.MinValue, _cpuBusyUntil = DateTime.MinValue;
 
     /// <summary>The track for the window's status readout.</summary>
     public Track? Track => _media.Current;
@@ -98,6 +101,25 @@ public sealed class Host : IDisposable
 
     /// <summary>The screen the settings point at, attached or not shown.</summary>
     public MonitorInfo? Screen => _screen;
+
+    /// <summary>
+    /// Proportions of the panel's screen: what «auto» picks the aspect by. A sandbox panel of a
+    /// given size has the proportions of that size.
+    /// </summary>
+    public double ScreenRatio => _options.Sandbox && _options.PanelSize is { } size ? (double)size.W / size.H
+                               : _screen is { Height: > 0 } m ? (double)m.Width / m.Height : 16.0 / 9;
+
+    /// <summary>The aspect the panel is laid out in now: the chosen one, or by the panel's screen.</summary>
+    public Aspect Aspect => Layouts.Resolve(_config.PanelAspect, ScreenRatio);
+
+    /// <summary>
+    /// Proportions of the panel as it stands, for the canvas: the window's own when the panel is
+    /// up, else those it would get.
+    /// </summary>
+    public double PanelRatio => _window.Ratio ?? (_config.PanelFullscreen ? ScreenRatio : Aspect.Ratio);
+
+    /// <summary>The panel changed size or proportions: the canvas follows.</summary>
+    public event Action? PanelResized;
     public bool PanelOnScreen => _screen != null && _config.PanelShown;
     public int AidaCount => _aida.Values.Count;
     public IReadOnlyDictionary<string, AidaValue> AidaValues => _aida.Values;
@@ -211,15 +233,17 @@ public sealed class Host : IDisposable
 
     /// <summary>The canvas shows the conditional widgets as if their conditions held, to see how they look.</summary>
     public bool PreviewTriggers { get; private set; }
+    public bool PreviewNumbers { get; private set; }
 
     /// <summary>A card clicked on the canvas: its place on the screen the canvas shows.</summary>
     public event Action<int>? SlotClicked;
 
-    public void SetPreview(string screen, int selected, bool triggers)
+    public void SetPreview(string screen, int selected, bool triggers, bool numbers)
     {
         PreviewScreen = screen;
         PreviewSelected = selected;
         PreviewTriggers = triggers;
+        PreviewNumbers = numbers;
         Resend();
     }
 
@@ -340,7 +364,10 @@ public sealed class Host : IDisposable
         PanelView.Covers = _media.Cover;
         _ping = new PingSource(() => _config.PingHost);
         _claude = new ClaudeSource(options.Sandbox ? Path.Combine(Config.Folder, "usage.json") : null);
-        _window = new PanelWindow(config, options.Sandbox, options.PanelDir);
+        _procs = new ProcessSource(options.FakeProcs);
+        PanelView.Icons = _procs.Icon;
+        _window = new PanelWindow(config, options.Sandbox, options.PanelDir, options.Sandbox ? options.PanelSize : null, () => Aspect.Ratio);
+        _window.Placed += () => PanelResized?.Invoke();
         _window.Moved += (x, y) => PanelMoved?.Invoke(x, y);
         AddView(_window.View);
         _eqTimer.Tick += (_, _) => EqTick();
@@ -401,6 +428,25 @@ public sealed class Host : IDisposable
     /// The condition of the network widget: traffic above the threshold for 3 s in a row, held
     /// 10 s after it drops, so a single burst or a short gap in a download does not swap cards.
     /// </summary>
+    /// <summary>
+    /// The condition of the process top: processor load above the threshold for the set
+    /// seconds in a row, held 15 s after it drops, so the top stays while the user reads it.
+    /// </summary>
+    bool CpuBusy(double? load)
+    {
+        var now = DateTime.UtcNow;
+        if (load > _config.ProcsTriggerLoad)
+        {
+            if (_cpuBusySince == DateTime.MinValue) _cpuBusySince = now;
+            if (now - _cpuBusySince >= TimeSpan.FromSeconds(_config.ProcsTriggerSeconds)) _cpuBusyUntil = now.AddSeconds(15);
+        }
+        else
+        {
+            _cpuBusySince = DateTime.MinValue;
+        }
+        return now < _cpuBusyUntil;
+    }
+
     bool NetBusy(double? downKb, double? upKb)
     {
         var now = DateTime.UtcNow;
@@ -508,15 +554,22 @@ public sealed class Host : IDisposable
     void Send(PanelView view, Dictionary<string, object?> s, Dictionary<string, object?>? extra)
     {
         if (!view.IsVisible) return;
+        var aspect = Aspect;
         var msg = new Dictionary<string, object?>
         {
             ["s"] = s,
-            ["L"] = _config.PanelLayout.ToDictionary(kv => kv.Key, kv => kv.Value.Select(x => new { m = x.Main, t = x.Triggers }).ToArray()),
+            ["L"] = Layouts.Screens.ToDictionary(sc => sc, sc => Layouts.Slots(_config, aspect, sc).Select(x => new { m = x.Main, t = x.Triggers }).ToArray()),
+            ["G"] = new
+            {
+                zoom = Math.Clamp(_config.PanelZoom, 50, 120),
+                header = aspect.Header,
+                screens = Layouts.Screens.ToDictionary(sc => sc, sc => Layouts.PageGrid(aspect, Layouts.GridFor(_config, aspect, sc))),
+            },
             ["W"] = WidgetOptions.ForPage(_config),
         };
         if (extra != null) foreach (var (k, v) in extra) msg[k] = v;
         msg["FX"] = new { glow = _config.Glow, spot = WidgetOptions.Spot(_config), eq = WidgetOptions.Equalizer(_config) };
-        if (view.IsPreview) msg["P"] = new { screen = PreviewScreen, sel = PreviewSelected, force = PreviewTriggers };
+        if (view.IsPreview) msg["P"] = new { screen = PreviewScreen, sel = PreviewSelected, force = PreviewTriggers, nums = PreviewNumbers };
         else msg["MV"] = _moveMode && !_config.PanelFullscreen;
         view.Post(JsonSerializer.Serialize(msg));
     }
@@ -553,11 +606,17 @@ public sealed class Host : IDisposable
         if ((ramUsed == null || ramFree == null) && _win.Memory() is { } mem) (ramUsed, ramFree) = (mem.Used, mem.Total - mem.Used);
         s["ram.used"] = ramUsed / 1024;
         s["ram.total"] = ramUsed + ramFree is double rt ? Math.Round(rt / 1024) : null;
-        s["dimm"] = a.Values.Where(kv => kv.Key.StartsWith("TDIMM")).OrderBy(kv => kv.Key).Select(kv => kv.Value.Number).ToArray();
+        s["ram.pct"] = ramUsed + ramFree is double all && all > 0 ? ramUsed / all * 100 : null;   // график большой карточки памяти
+        var dimm = a.Values.Where(kv => kv.Key.StartsWith("TDIMM")).OrderBy(kv => kv.Key).Select(kv => kv.Value.Number).ToArray();
+        s["dimm"] = dimm;
+        // средняя по модулям — для графика температуры памяти
+        var dimmTemps = dimm.OfType<double>().ToArray();
+        s["ram.temp"] = dimmTemps.Length > 0 ? dimmTemps.Average() : (double?)null;
 
         double? vramUsed = N("vram.used"), vramFree = N("vram.free");
         s["vram.used"] = vramUsed / 1024;
         s["vram.total"] = vramUsed + vramFree is double vt ? Math.Round(vt / 1024) : null;
+        s["vram.pct"] = vramUsed + vramFree is double vall && vall > 0 ? vramUsed / vall * 100 : null;
         s["vram.temp"] = N("vram.temp");
         s["vram.volt"] = N("vram.volt");
 
@@ -613,8 +672,17 @@ public sealed class Host : IDisposable
             pos = track.Position, dur = track.Duration, playing = track.Playing, cover = track.CoverKey, color = track.CoverColor
         };
 
+        // топ процессов: по десять программ по загрузке и по памяти, сколько строк показать, решает страница
+        _procs.Poll();
+        static object Rows(IReadOnlyList<ProcApp> list) => list.Select(a => new { n = a.Name, i = a.Icon, c = a.Cpu, m = a.MemoryMb }).ToList();
+        s["procs"] = new { cpu = Rows(_procs.ByCpu), mem = Rows(_procs.ByMemory) };
+
         // условия виджетов «по условию»; у Claude источника пока нет
-        s["active"] = new Dictionary<string, bool> { ["player"] = _media.Active, ["claude"] = _claude.Active, ["net"] = NetBusy(down, up) };
+        s["active"] = new Dictionary<string, bool>
+        {
+            ["player"] = _media.Active, ["claude"] = _claude.Active, ["net"] = NetBusy(down, up),
+            ["procs"] = CpuBusy(s["cpu.load"] as double?)
+        };
 
         string gameKey = string.Join("|", _config.GameApps.Select(a => a.Path));
         if (gameKey != _gameKey)
@@ -660,7 +728,7 @@ public sealed class Host : IDisposable
         }
         _lastGame = game?.Name;
         GameName = game?.Name;
-        s["scene"] = game != null ? "game" : "idle";
+        s["scene"] = game != null && _config.GameScreen ? "game" : "idle";
 
         var add = new Dictionary<string, double?>();
         foreach (var key in Charted)
