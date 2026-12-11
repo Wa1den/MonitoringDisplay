@@ -73,7 +73,7 @@ public static class GameApps
     }
 
     /// <summary>The description in the file's properties, else the file name: "Battlefield 6" reads better than "bf6".</summary>
-    static string TitleOf(string path)
+    internal static string TitleOf(string path)
     {
         try
         {

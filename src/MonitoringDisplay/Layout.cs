@@ -6,32 +6,47 @@ using static MonitoringDisplay.Text.Loc;
 
 namespace MonitoringDisplay;
 
-/// <summary>Size of a place on the panel grid of six columns and two rows.</summary>
+/// <summary>Size of a place on the panel grid; the page draws each widget in a variant for it.</summary>
 public enum SlotKind
 {
-    Full,    // весь верхний ряд, 6 колонок
-    Wide,    // половина верхнего ряда, 3 колонки
-    Small    // треть нижнего ряда, 2 колонки: 1/6 экрана
+    Full,    // очень большое: на всю ширину 16:9 и полосы, на два ряда вертикального экрана
+    Wide,    // большое
+    Small    // малое
 }
 
 /// <summary>
-/// One place on a screen: the widget shown there, and up to three that come forward while
-/// their condition holds, in order of priority: of several conditions met, the first wins.
-/// A trigger replaces the main widget in the same place, so the other cards never move (the
-/// user's request of 05.12.2026: the player swapping places with memory confused). In the
-/// full-width place the game narrows to two thirds instead, and the trigger takes the third
-/// it frees (the user's request of 07.12.2026).
+/// One place of a grid: its size and how many columns and rows of the grid it covers. The
+/// page lays places out in order, row by row, as CSS grid auto-placement does.
 /// </summary>
-public sealed class SlotConfig
+public sealed record Place(SlotKind Kind, int Cols, int Rows)
 {
-    public const int MaxTriggers = 3;
+    /// <summary>
+    /// A conditional widget in a full-width place takes a small place at its right and the game
+    /// narrows (the user's request of 07.12.2026). On a vertical screen the game has nowhere to
+    /// narrow, and such a place has no conditional widgets.
+    /// </summary>
+    public bool Splits => Kind == SlotKind.Full && Cols >= 6;
+}
 
-    public string Main { get; set; } = "";
-    public List<string> Triggers { get; set; } = new();
+/// <summary>
+/// A grid of places for one screen. <see cref="Scale"/> enlarges the reference scene of the
+/// aspect: the large-screen grids fit eight columns of cards of the usual size.
+/// </summary>
+public sealed record PanelGrid(string Aspect, string Id, int Columns, int RowCount, Place[] Places, double Scale = 1)
+{
+    public string Title => T("grid." + Aspect.Replace(':', 'x') + "." + Id);
+}
 
-    /// <summary>The single trigger of files before 0.12.0; read once into <see cref="Triggers"/>, never written.</summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public string? Trigger { get; set; }
+/// <summary>
+/// An aspect ratio of the panel with its reference scene, in the pixels the cards are laid out
+/// in, and the grids it offers. The 16:9 scene is the user's 8″ 1920×1080 screen pixel for
+/// pixel; the 4:1 scene is a 9.16″ 1920×480 bar, whose pixel is 1.28 times larger, so text of
+/// the same pixel size comes out the same size on both.
+/// </summary>
+public sealed record Aspect(string Id, int Width, int Height, string Header, PanelGrid[] Grids, string MainGrid, string GameGrid)
+{
+    public double Ratio => (double)Width / Height;
+    public PanelGrid Grid(string id) => Grids.FirstOrDefault(g => g.Id == id) ?? Grids[0];
 }
 
 /// <summary>A widget the panel can show, where it fits and whether a condition brings it forward.</summary>
@@ -44,102 +59,278 @@ public sealed record WidgetInfo(string Id, SlotKind[] Fits, bool HasCondition)
 }
 
 /// <summary>
-/// The screens of the panel and what can stand in their places.
+/// One place on a screen: the widget shown there, and up to three that come forward while
+/// their condition holds, in order of priority: of several conditions met, the first wins.
+/// A trigger replaces the main widget in the same place, so the other cards never move (the
+/// user's request of 05.12.2026: the player swapping places with memory confused).
+/// </summary>
+public sealed class SlotConfig
+{
+    public const int MaxTriggers = 3;
+
+    public string Main { get; set; } = "";
+    public List<string> Triggers { get; set; } = new();
+
+    /// <summary>The single trigger of files before 0.12.0; read once into <see cref="Triggers"/>, never written.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Trigger { get; set; }
+
+    public SlotConfig Copy() => new() { Main = Main, Triggers = Triggers.ToList() };
+}
+
+/// <summary>
+/// Aspect ratios, their grids and what can stand in the places.
 ///
-/// Two screens for now: the main one and the one shown while a game runs. The geometry of a
-/// screen is fixed, the widgets in its places are the user's choice.
+/// The user picks the aspect (or leaves it to the panel's screen), then a grid for the main
+/// screen and one for the game screen. A layout is kept for every aspect, screen and grid, so
+/// trying another grid and coming back loses nothing.
 /// </summary>
 public static class Layouts
 {
     public const string Main = "main";
     public const string Game = "game";
+    public const string Auto = "auto";
 
     public static readonly string[] Screens = { Main, Game };
 
     public static string ScreenTitle(string screen) => T(screen == Game ? "screen.game" : "screen.main");
 
-    public static IReadOnlyList<SlotKind> Geometry(string screen) => screen == Game
-        ? new[] { SlotKind.Full, SlotKind.Small, SlotKind.Small, SlotKind.Small }
-        : new[] { SlotKind.Wide, SlotKind.Wide, SlotKind.Small, SlotKind.Small, SlotKind.Small };
+    /// <summary>
+    /// Grid from a list of places: W — large, S — small, F — extra large, a digit after the
+    /// letter — rows the place covers. Columns per kind come from the aspect.
+    /// </summary>
+    static PanelGrid G(string aspect, string id, int columns, int rows, string places, (int F, int W, int S) span, double scale = 1) =>
+        new(aspect, id, columns, rows, places.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(p =>
+        {
+            var kind = p[0] switch { 'F' => SlotKind.Full, 'W' => SlotKind.Wide, _ => SlotKind.Small };
+            int cols = kind switch { SlotKind.Full => span.F, SlotKind.Wide => span.W, _ => span.S };
+            return new Place(kind, cols, p.Length > 1 ? p[1] - '0' : 1);
+        }).ToArray(), scale);
 
-    public static string PlaceTitle(string screen, int index) => (screen, index) switch
+    public static readonly Aspect[] Aspects = Build();
+
+    static Aspect[] Build()
     {
-        (Game, 0) => T("place.top"),
-        (Main, 0) => T("place.topleft"),
-        (Main, 1) => T("place.topright"),
-        _ => T((index - (screen == Game ? 1 : 2)) switch { 0 => "place.bottomleft", 1 => "place.bottommiddle", _ => "place.bottomright" })
-    };
+        var h = (6, 3, 2);   // горизонтальные: очень большое на 6 колонок, большое на 3, малое на 2
+        var v = (2, 2, 1);   // 9:16: большое на всю ширину, малое на половину
+        var bar = (1, 1, 1); // 1:4: одна колонка, большие места выше на ряды
+        const double big = 4.0 / 3;   // сцена 2560×1440: восемь колонок карточек обычного размера
+        return new[]
+        {
+            new Aspect("16:9", 1920, 1080, "top", new[]
+            {
+                G("16:9", "2-3", 6, 2, "W W S S S", h),
+                G("16:9", "3-2", 6, 2, "S S S W W", h),
+                G("16:9", "3-3", 6, 2, "S S S S S S", h),
+                G("16:9", "2-2", 6, 2, "W W W W", h),
+                G("16:9", "1-3", 6, 2, "F S S S", h),
+                G("16:9", "1-2", 6, 2, "F W W", h),
+                G("16:9", "1-1", 6, 2, "F F", h),
+                G("16:9", "big-2", 8, 2, "W W S S S S S", h, big),
+                G("16:9", "big-1", 8, 2, "F S S S S S", h, big),
+            }, "2-3", "1-3"),
+            new Aspect("9:16", 1080, 1920, "two", new[]
+            {
+                G("9:16", "2-4", 2, 4, "W W S S S S", v),
+                G("9:16", "1-6", 2, 4, "W S S S S S S", v),
+                G("9:16", "8", 2, 4, "S S S S S S S S", v),
+                G("9:16", "4", 2, 4, "W W W W", v),
+                G("9:16", "f-4", 2, 4, "F2 S S S S", v),
+                G("9:16", "f-2", 2, 4, "F2 W W", v),
+            }, "2-4", "2-4"),
+            new Aspect("4:1", 2450, 612, "top", new[]
+            {
+                G("4:1", "2-1", 8, 1, "W W S", h),
+                G("4:1", "4", 8, 1, "S S S S", h),
+                G("4:1", "f-1", 8, 1, "F S", h),
+            }, "2-1", "f-1"),
+            new Aspect("1:4", 612, 2450, "stack", new[]
+            {
+                G("1:4", "4", 1, 4, "S S S S", bar),
+                G("1:4", "w-2", 1, 4, "W2 S S", bar),
+                G("1:4", "2", 1, 4, "W2 W2", bar),
+                G("1:4", "f-1", 1, 4, "F3 S", bar),
+            }, "4", "w-2"),
+        };
+    }
 
-    public static int Span(SlotKind kind) => kind switch { SlotKind.Full => 6, SlotKind.Wide => 3, _ => 2 };
+    public static Aspect FindAspect(string id) => Aspects.FirstOrDefault(a => a.Id == id) ?? Aspects[0];
+
+    /// <summary>The aspect from the settings, or for «auto» the one nearest to the panel's proportions.</summary>
+    public static Aspect Resolve(string setting, double ratio)
+    {
+        if (setting != Auto && Aspects.Any(a => a.Id == setting)) return FindAspect(setting);
+        double r = Math.Log(ratio > 0 ? ratio : 16.0 / 9);
+        return Aspects.MinBy(a => Math.Abs(Math.Log(a.Ratio) - r))!;
+    }
+
+    public static string KindTitle(SlotKind kind) => T(kind switch { SlotKind.Full => "grid.full", SlotKind.Wide => "grid.wide", _ => "grid.small" });
+
+    public static string PlaceTitle(int index) => T("place.n", index + 1);
 
     /// <summary>
-    /// CPU and GPU fit a small place too: the page then draws their compact card, temperature
-    /// and one chart. Claude fits a wide place as well: a large ring of the five-hour limit and
-    /// a longer list of sessions.
+    /// Every widget has a large and a small variant; the extra large one, a whole row as the
+    /// game had, only the game, the player, Claude and the process top (the user's decisions of 11.12.2026).
     /// </summary>
     public static readonly WidgetInfo[] Widgets =
     {
         new("cpu", new[] { SlotKind.Wide, SlotKind.Small }, false),
         new("gpu", new[] { SlotKind.Wide, SlotKind.Small }, false),
-        new("fps", new[] { SlotKind.Full }, false),
-        new("mem", new[] { SlotKind.Small }, false),
-        new("disks", new[] { SlotKind.Small }, false),
-        new("claude", new[] { SlotKind.Wide, SlotKind.Small }, true),
-        new("player", new[] { SlotKind.Small }, true),
-        new("net", new[] { SlotKind.Small }, true),
+        new("fps", new[] { SlotKind.Full, SlotKind.Wide, SlotKind.Small }, false),
+        new("mem", new[] { SlotKind.Wide, SlotKind.Small }, false),
+        new("disks", new[] { SlotKind.Wide, SlotKind.Small }, false),
+        new("claude", new[] { SlotKind.Full, SlotKind.Wide, SlotKind.Small }, true),
+        new("player", new[] { SlotKind.Full, SlotKind.Wide, SlotKind.Small }, true),
+        new("net", new[] { SlotKind.Wide, SlotKind.Small }, true),
+        new("procs", new[] { SlotKind.Full, SlotKind.Wide, SlotKind.Small }, true),
     };
 
     public static WidgetInfo? Find(string id) => Widgets.FirstOrDefault(w => w.Id == id);
 
-    public static Dictionary<string, List<SlotConfig>> Defaults() => new()
-    {
-        [Main] = new()
-        {
-            new() { Main = "cpu" }, new() { Main = "gpu" },
-            new() { Main = "mem" }, new() { Main = "disks", Triggers = { "player" } }, new() { Main = "claude" },
-        },
-        [Game] = new()
-        {
-            new() { Main = "fps" },
-            new() { Main = "cpu" }, new() { Main = "gpu" }, new() { Main = "mem", Triggers = { "player" } },
-        },
-    };
+    public static bool Fits(string id, SlotKind kind) => Find(id) is { } w && w.Fits.Contains(kind);
 
     /// <summary>
     /// The size a trigger of the place is drawn at: the place itself, except the full-width
-    /// one, where the trigger takes the third the narrowed game frees.
+    /// one, where the trigger takes a small place the narrowed game frees; null where a place
+    /// takes no triggers.
     /// </summary>
-    public static SlotKind TriggerKind(SlotKind kind) => kind == SlotKind.Full ? SlotKind.Small : kind;
+    public static SlotKind? TriggerKind(Place place) => place.Kind != SlotKind.Full ? place.Kind : place.Splits ? SlotKind.Small : null;
+
+    // ---- выбор сетки и раскладка ----
+
+    static string GridKey(Aspect a, string screen) => a.Id + "|" + screen;
+    static string LayoutKey(Aspect a, string screen, PanelGrid g) => a.Id + "|" + screen + "|" + g.Id;
+
+    public static PanelGrid GridFor(Config c, Aspect a, string screen) =>
+        a.Grid(c.PanelGrids.TryGetValue(GridKey(a, screen), out var id) ? id : screen == Game ? a.GameGrid : a.MainGrid);
 
     /// <summary>
-    /// Brings a layout read from disk to the current geometry: missing screens and places get
-    /// the defaults, unknown or misplaced widgets are dropped, so a hand-edited or older file
-    /// never breaks the panel.
+    /// The widgets of a screen: the stored layout of its grid, or the default one. The default is
+    /// a copy and is not stored: an entry made by reading would count as an unsaved change.
     /// </summary>
-    public static Dictionary<string, List<SlotConfig>> Normalize(Dictionary<string, List<SlotConfig>>? read)
+    public static List<SlotConfig> Slots(Config c, Aspect a, string screen)
     {
-        var defaults = Defaults();
-        var result = new Dictionary<string, List<SlotConfig>>();
-        foreach (var screen in Screens)
-        {
-            var geometry = Geometry(screen);
-            var have = read != null && read.TryGetValue(screen, out var list) ? list : new List<SlotConfig>();
-            var slots = new List<SlotConfig>();
-            for (int i = 0; i < geometry.Count; i++)
-            {
-                var slot = i < have.Count && have[i] != null ? have[i] : defaults[screen][i];
-                string main = Fits(slot.Main, geometry[i]) ? slot.Main : defaults[screen][i].Main;
-                var wanted = (slot.Triggers ?? new List<string>()).ToList();
-                if (wanted.Count == 0 && !string.IsNullOrEmpty(slot.Trigger)) wanted.Add(slot.Trigger);
-                var kind = TriggerKind(geometry[i]);
-                var triggers = wanted.Where(t => Fits(t, kind) && Find(t)?.HasCondition == true && t != main)
-                                     .Distinct().Take(SlotConfig.MaxTriggers).ToList();
-                slots.Add(new SlotConfig { Main = main, Triggers = triggers });
-            }
-            result[screen] = slots;
-        }
-        return result;
+        var grid = GridFor(c, a, screen);
+        return c.PanelLayouts.TryGetValue(LayoutKey(a, screen, grid), out var list) ? list : Default(grid, screen, null);
     }
 
-    public static bool Fits(string id, SlotKind kind) => Find(id) is { } w && w.Fits.Contains(kind);
+    /// <summary>Keeps a layout edited in the window; the list may be the default copy <see cref="Slots"/> gave.</summary>
+    public static void Store(Config c, Aspect a, string screen, List<SlotConfig> slots) =>
+        c.PanelLayouts[LayoutKey(a, screen, GridFor(c, a, screen))] = slots;
+
+    /// <summary>
+    /// Another grid for a screen. A grid used before gets its own layout back; a new one is
+    /// filled from the widgets of the current grid in their order, so a switch keeps the user's
+    /// choice as far as the new places allow.
+    /// </summary>
+    public static void ChooseGrid(Config c, Aspect a, string screen, string gridId)
+    {
+        var old = Slots(c, a, screen);
+        var grid = a.Grid(gridId);
+        c.PanelGrids[GridKey(a, screen)] = grid.Id;
+        var key = LayoutKey(a, screen, grid);
+        if (!c.PanelLayouts.ContainsKey(key)) c.PanelLayouts[key] = Default(grid, screen, old);
+    }
+
+    static readonly string[] MainOrder = { "cpu", "gpu", "mem", "disks", "claude", "net", "player" };
+    static readonly string[] GameOrder = { "fps", "cpu", "gpu", "mem", "disks", "net", "claude", "player" };
+
+    /// <summary>
+    /// Fills the places in order with the first widget that fits and is not on the screen yet:
+    /// from <paramref name="from"/> first, then by the screen's order. Triggers go along with
+    /// their main widget where they still fit; the player, if it is not on the screen, waits
+    /// behind the disks on the main screen and behind memory on the game one, as before 0.14.
+    /// </summary>
+    static List<SlotConfig> Default(PanelGrid grid, string screen, List<SlotConfig>? from)
+    {
+        var order = (from?.Select(s => s.Main) ?? Enumerable.Empty<string>()).Concat(screen == Game ? GameOrder : MainOrder).Distinct().ToList();
+        var used = new HashSet<string>();
+        var slots = new List<SlotConfig>();
+        foreach (var place in grid.Places)
+        {
+            string main = order.FirstOrDefault(id => !used.Contains(id) && Fits(id, place.Kind))
+                          ?? Widgets.First(w => w.Fits.Contains(place.Kind)).Id;
+            used.Add(main);
+            var slot = new SlotConfig { Main = main };
+            if (from?.FirstOrDefault(s => s.Main == main) is { } was && TriggerKind(place) is { } tk)
+                slot.Triggers = was.Triggers.Where(t => Fits(t, tk)).ToList();
+            slots.Add(slot);
+        }
+
+        bool placed(string id) => slots.Any(s => s.Main == id || s.Triggers.Contains(id));
+        if (!placed("player"))
+        {
+            string host = screen == Game ? "mem" : "disks";
+            int at = slots.FindIndex(s => s.Main == host);
+            if (at < 0 || TriggerKind(grid.Places[at]) is not { } k || !Fits("player", k))
+                at = Enumerable.Range(0, slots.Count).LastOrDefault(i => TriggerKind(grid.Places[i]) is { } kk && Fits("player", kk), -1);
+            if (at >= 0) slots[at].Triggers.Insert(0, "player");
+        }
+        return Normalize(grid, slots);
+    }
+
+    /// <summary>
+    /// Brings layouts read from disk to the current grids: places beyond the grid are dropped,
+    /// missing ones get the default, unknown or misplaced widgets are replaced, so a hand-edited
+    /// or older file never breaks the panel. The single layout of files before 0.14 becomes the
+    /// layout of the 16:9 grids it was made for.
+    /// </summary>
+    public static void Normalize(Config c, Dictionary<string, List<SlotConfig>>? legacy)
+    {
+        c.PanelGrids ??= new();
+        c.PanelLayouts ??= new();
+        var wide = FindAspect("16:9");
+        if (legacy != null)
+            foreach (var screen in Screens)
+                if (legacy.TryGetValue(screen, out var list) && list != null)
+                    c.PanelLayouts.TryAdd(LayoutKey(wide, screen, wide.Grid(screen == Game ? "1-3" : "2-3")), list);
+
+        foreach (var key in c.PanelGrids.Keys.ToList())
+        {
+            var parts = key.Split('|');
+            if (parts.Length != 2 || Aspects.All(a => a.Id != parts[0]) || !Screens.Contains(parts[1])
+                || FindAspect(parts[0]).Grids.All(g => g.Id != c.PanelGrids[key]))
+                c.PanelGrids.Remove(key);
+        }
+        foreach (var key in c.PanelLayouts.Keys.ToList())
+        {
+            var parts = key.Split('|');
+            var aspect = parts.Length == 3 ? Aspects.FirstOrDefault(a => a.Id == parts[0]) : null;
+            var grid = aspect?.Grids.FirstOrDefault(g => g.Id == parts[2]);
+            if (grid == null || !Screens.Contains(parts[1])) { c.PanelLayouts.Remove(key); continue; }
+            c.PanelLayouts[key] = Normalize(grid, c.PanelLayouts[key] ?? new());
+        }
+    }
+
+    static List<SlotConfig> Normalize(PanelGrid grid, List<SlotConfig> have)
+    {
+        var slots = new List<SlotConfig>();
+        for (int i = 0; i < grid.Places.Length; i++)
+        {
+            var place = grid.Places[i];
+            var slot = i < have.Count && have[i] != null ? have[i] : new SlotConfig();
+            string main = Fits(slot.Main, place.Kind) ? slot.Main : Widgets.First(w => w.Fits.Contains(place.Kind)).Id;
+            var wanted = (slot.Triggers ?? new List<string>()).ToList();
+            if (wanted.Count == 0 && !string.IsNullOrEmpty(slot.Trigger)) wanted.Add(slot.Trigger);
+            var kind = TriggerKind(place);
+            var triggers = kind is { } k
+                ? wanted.Where(t => Fits(t, k) && Find(t)?.HasCondition == true && t != main).Distinct().Take(SlotConfig.MaxTriggers).ToList()
+                : new List<string>();
+            slots.Add(new SlotConfig { Main = main, Triggers = triggers });
+        }
+        return slots;
+    }
+
+    /// <summary>
+    /// What the page needs to draw a screen: the reference scene, the grid and its places. The
+    /// page has no grids of its own, only this.
+    /// </summary>
+    public static object PageGrid(Aspect a, PanelGrid g) => new
+    {
+        w = Math.Round(a.Width * g.Scale),
+        h = Math.Round(a.Height * g.Scale),
+        cols = g.Columns,
+        rows = g.RowCount,
+        places = g.Places.Select(p => new { k = p.Kind switch { SlotKind.Full => "F", SlotKind.Wide => "W", _ => "S" }, c = p.Cols, r = p.Rows, split = p.Splits }).ToArray(),
+    };
 }

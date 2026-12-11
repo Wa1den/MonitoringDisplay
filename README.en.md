@@ -8,27 +8,84 @@ A monitoring panel for a secondary monitor, full screen or in a window. A ready 
 [releases](https://github.com/Wa1den/MonitoringDisplay/releases) page.
 
 On one screen: CPU and GPU temperatures and load with charts, memory, disks, network, the
-current track, Claude Code limits, weather and the charge of headphones, mouse and gamepad.
+programs that load the processor the most, the current track, Claude Code limits, weather and
+the charge of headphones, mouse and gamepad.
 Start a game and the panel switches to the game screen: FPS, frame time chart, 1 % low.
 
 ![Main screen](docs/panel-en.png)
 
 ![Panel during a game](docs/panel-game-en.png)
 
+## Screen shapes
+
+The panel is laid out for screens of five shapes. The aspect ratio is chosen in the Panel
+section; "auto" takes the one closest to the screen:
+
+| Shape | Reference scene | Example screen |
+| --- | --- | --- |
+| 16:9 | 1920×1080 | 7–8″ 1920×1080 |
+| 16:9, large screen | 2560×1440 | 24–27″ monitor, more places in the grid |
+| 9:16 | 1080×1920 | the same screen turned vertical |
+| 4:1 | 2450×612 | 9″ 1920×480 bar |
+| 1:4 | 612×2450 | the same bar vertical |
+
+The panel is drawn on the reference scene and scaled to fill the screen. The font size on top
+of that is adjustable from 50 to 120 %.
+
+![Large screen 2560×1440](docs/format-big-en.png)
+
+![4:1 bar](docs/format-4x1-en.png)
+
+<p>
+  <img src="docs/format-9x16-en.png" width="360" alt="9:16 screen">
+  <img src="docs/format-1x4-en.png" width="160" alt="1:4 bar">
+</p>
+
 ## Layout
 
-Two screens, main and game, with a widget in each place. Up to three conditional widgets can be
-added to it: the player while music is playing, Claude while a task is running, the network
-while traffic is above a threshold. Such a widget takes the place of the main one, the other
-cards stay where they are.
+Two screens, main and game, each with its own grid from the list for the chosen shape. Places
+in a grid come in three sizes: extra large across the full width, large and small. Each place
+holds a widget. Up to three conditional widgets can be added to it: the player while music is
+playing, Claude while a task is running, the network while traffic is above a threshold, the
+process top while processor load is above a threshold. Such a widget takes the place of the
+main one, the other cards stay where they are.
+
+A 16:9 grid with an extra large place and three small ones, the process top in the extra large
+place:
+
+![Grid "1-3"](docs/layout-1-3-en.png)
+
+Six small places:
+
+![Grid "3-3"](docs/layout-3-3-en.png)
 
 ![Panel with the player](docs/panel-player-en.png)
 
 ![Settings window](docs/settings-en.png)
 
 The right side of the settings window holds a live copy of the panel: click a card and choose
-what goes in it. Each widget has its own section: colour, chart, scale, value sources. The
-panel takes the whole selected screen or sits in a 16:9 window on top of other windows.
+what goes in it. The numbers on the cards match the place numbers in the Layout section. Each
+widget has its own section: colour, chart, scale, value sources. The panel takes the whole
+selected screen or sits in a window on top of other windows.
+
+## Widgets
+
+Every widget has a large and a small view; the game, the player, Claude and the process top also
+have an extra large one.
+
+| Widget | Shows |
+| --- | --- |
+| CPU | temperature in a ring, load, clock, power, fan, second temperature (CCD), load or temperature chart |
+| GPU | the same for the graphics card, the second temperature is the hotspot |
+| Memory | RAM and video memory in use, module temperature, a chart of choice |
+| Storage | free space, fill and temperature of every drive |
+| Network | download and upload with a chart, ping to a set address |
+| Processes | the programs that load the processor or hold memory the most; the processes of one program are summed |
+| Game | FPS, 1 % low, frame time, GPU load, frame time or FPS chart |
+| Player | the track from system media sessions: cover, artist, position, equaliser |
+| Claude | Claude Code limits for 5 hours and the week, sessions and their status |
+
+The header above the widgets holds the date, time, weather and device charge.
 
 ## Data sources
 

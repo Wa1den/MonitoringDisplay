@@ -36,8 +36,29 @@ public sealed class Config
     /// <summary>The panel covers its whole screen; otherwise it is a window of <see cref="PanelScale"/> on it.</summary>
     public bool PanelFullscreen { get; set; } = true;
 
-    /// <summary>Width of the windowed panel, in percent of the screen's width; the height follows 16:9.</summary>
+    /// <summary>
+    /// Size of the windowed panel, in percent of the screen's width for a horizontal aspect and
+    /// of its height for a vertical one; the other side follows the aspect.
+    /// </summary>
     public double PanelScale { get; set; } = 40;
+
+    /// <summary>
+    /// Aspect ratio of the panel's layout (<see cref="Layouts.Aspects"/>): "16:9", "9:16", "4:1",
+    /// "1:4", or "auto" for the one nearest to the panel's screen.
+    /// </summary>
+    public string PanelAspect { get; set; } = Layouts.Auto;
+
+    /// <summary>Size of everything on the panel, percent; 100 fits the reference scene of the aspect into the panel.</summary>
+    public double PanelZoom { get; set; } = 100;
+
+    /// <summary>The grid chosen for each aspect and screen, as "16:9|main" → "2-3"; a missing entry is the aspect's default.</summary>
+    public Dictionary<string, string> PanelGrids { get; set; } = new();
+
+    /// <summary>Widgets in the places of each grid, as "16:9|main|2-3" → places; a missing entry is the default layout.</summary>
+    public Dictionary<string, List<SlotConfig>> PanelLayouts { get; set; } = new();
+
+    /// <summary>While a game runs, the panel shows the game screen; off, the main screen stays.</summary>
+    public bool GameScreen { get; set; } = true;
 
     /// <summary>The windowed panel over other windows.</summary>
     public bool PanelTopmost { get; set; }
@@ -93,6 +114,12 @@ public sealed class Config
     /// <summary>Traffic, down and up together in MB/s, above which the network widget comes forward.</summary>
     public double NetTriggerMBps { get; set; } = 2;
 
+    /// <summary>Processor load, %, above which the process top comes forward.</summary>
+    public double ProcsTriggerLoad { get; set; } = 70;
+
+    /// <summary>How long the load must stay above <see cref="ProcsTriggerLoad"/>, s: a short spike does not swap cards.</summary>
+    public double ProcsTriggerSeconds { get; set; } = 10;
+
     /// <summary>Letters to show, in order; empty shows the fixed drives, at most four.</summary>
     public List<string> Disks { get; set; } = new();
 
@@ -108,14 +135,18 @@ public sealed class Config
     /// <summary>A soft glow around the rings and bars in the colour of their widget.</summary>
     public bool Glow { get; set; } = true;
 
-    /// <summary>Widgets in the places of each screen (<see cref="Layouts"/>).</summary>
-    public Dictionary<string, List<SlotConfig>> PanelLayout { get; set; } = Layouts.Defaults();
+    /// <summary>The single layout of files before 0.14.0, main and game screen of 16:9; read once into <see cref="PanelLayouts"/>, never written.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, List<SlotConfig>>? PanelLayout { get; set; }
 
     /// <summary>Whether the panel is on its screen; switched by the Show/Hide button, outside Apply.</summary>
     public bool PanelShown { get; set; } = true;
 
     /// <summary>Whether the window shows the canvas; a way of looking, not an edit.</summary>
     public bool ShowCanvas { get; set; } = true;
+
+    /// <summary>Whether the canvas shows the number of each place over its card; a way of looking, not an edit.</summary>
+    public bool ShowPlaceNumbers { get; set; } = true;
 
     public bool StartMinimized { get; set; }
     public bool MinimizeToTray { get; set; } = true;
@@ -163,6 +194,7 @@ public sealed class Config
         copy.WindowWidth = copy.WindowHeight = 0;
         copy.PanelShown = false;
         copy.ShowCanvas = false;
+        copy.ShowPlaceNumbers = false;
         return JsonSerializer.Serialize(copy) + c.Autostart;
     }
 
@@ -173,7 +205,8 @@ public sealed class Config
             if (File.Exists(FilePath))
             {
                 var config = JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath)) ?? new Config();
-                config.PanelLayout = Layouts.Normalize(config.PanelLayout);
+                Layouts.Normalize(config, config.PanelLayout);
+                config.PanelLayout = null;
                 config.Widgets ??= new();
                 config.HiddenBatteries ??= new();
                 config.SensorIds ??= new();

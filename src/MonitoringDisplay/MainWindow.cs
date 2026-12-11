@@ -32,14 +32,16 @@ public sealed partial class MainWindow : Window
     const double CanvasMinWidth = 420;
     const double CardGutter = 14;   // полоса прокрутки Fluent ложится поверх содержимого
 
-    const int LayoutSection = 0;
-    const int PanelSection = 1;
-    const int BatterySection = 11;
-    // раздел на каждый виджет панели, между общими «Раскладка», «Панель», «Погода», «Заряд» и «Общее»
+    const int PanelSection = 0;
+    const int LayoutSection = 1;
+    const int BatterySection = 12;
+    // выше 120 % крупный текст уже не помещается в карточки (проверка пользователя 11.12.2026)
+    const double ZoomMax = 120;
+    // раздел на каждый виджет панели, между общими «Панель», «Раскладка», «Погода», «Заряд» и «Общее»
     static readonly string[] Sections =
-        { "nav.layout", "nav.panel", "nav.cpu", "nav.gpu", "nav.game", "nav.mem", "nav.disks", "nav.net", "nav.player", "nav.claude", "nav.weather", "nav.bats", "nav.general" };
+        { "nav.panel", "nav.layout", "nav.cpu", "nav.gpu", "nav.game", "nav.mem", "nav.disks", "nav.net", "nav.procs", "nav.player", "nav.claude", "nav.weather", "nav.bats", "nav.general" };
     static readonly string[] Glyphs =
-        { "", "", "", "", "", "", "", "", "", "", "", "", "" };
+        { "", "", "", "", "", "", "", "", "", "", "", "", "", "" };
 
     readonly Config _settings;
     Config _saved;
@@ -57,7 +59,7 @@ public sealed partial class MainWindow : Window
     Border _dirtyBar = null!;
     TextBlock _status = null!;
     Button _toggle = null!;
-    CheckBox _canvasToggle = null!;
+    CheckBox _canvasToggle = null!, _numbersToggle = null!;
     StackPanel _canvasTools = null!;
     ToggleButton _mainScreenButton = null!, _gameScreenButton = null!;
     CheckBox _triggersToggle = null!;
@@ -141,6 +143,7 @@ public sealed partial class MainWindow : Window
             _saved.Save();
         };
         _host.SlotClicked += i => Dispatcher.BeginInvoke(() => SelectSlot(i, fromCanvas: true));
+        _host.PanelResized += () => Dispatcher.BeginInvoke(FitCanvas);
         // место окна панели, как геометрия этого окна, пишется сразу, мимо «Применить»
         _host.PanelMoved += (x, y) =>
         {
@@ -293,9 +296,20 @@ public sealed partial class MainWindow : Window
         });
         _canvasToggle.Margin = new Thickness(16, 0, 0, 0);
 
+        // номера мест поверх карточек холста: по ним места ищутся в списке раскладки
+        _numbersToggle = (CheckBox)Ui.Check(T("title.numbers"), _settings.ShowPlaceNumbers, v =>
+        {
+            if (_rebuildingUi) return;
+            _settings.ShowPlaceNumbers = _saved.ShowPlaceNumbers = v;
+            _saved.Save();
+            SyncPreview();
+        });
+        _numbersToggle.Margin = new Thickness(16, 0, 0, 0);
+
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         row.Children.Add(_toggle);
         row.Children.Add(_canvasToggle);
+        row.Children.Add(_numbersToggle);
 
         // заголовок перетаскивает окно везде, кроме помеченного; признак наследуется
         WindowChrome.SetIsHitTestVisibleInChrome(row, true);
@@ -362,8 +376,8 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Sizes the canvas copy to the panel's 16:9 inside the column. WebView2 draws in a window
-    /// of its own and cannot be scaled by WPF, so it gets the size itself.
+    /// Sizes the canvas copy to the panel's proportions inside the column. WebView2 draws in a
+    /// window of its own and cannot be scaled by WPF, so it gets the size itself.
     /// </summary>
     void PrepareCanvas()
     {
@@ -377,9 +391,10 @@ public sealed partial class MainWindow : Window
     {
         double w = _canvasHost.ActualWidth, h = _canvasHost.ActualHeight;
         if (w < 10 || h < 10) return;
-        double cw = Math.Min(w, h * 16 / 9);
+        double ratio = _host.PanelRatio;
+        double cw = Math.Min(w, h * ratio);
         _canvas.Width = Math.Floor(cw);
-        _canvas.Height = Math.Floor(cw * 9 / 16);
+        _canvas.Height = Math.Floor(cw / ratio);
     }
 
     /// <summary>
@@ -390,6 +405,7 @@ public sealed partial class MainWindow : Window
     void RetitleChrome()
     {
         _canvasToggle.Content = T("title.canvas");
+        _numbersToggle.Content = T("title.numbers");
         _triggersToggle.Content = T("canvas.triggers");
         _triggersToggle.ToolTip = T("canvas.triggers.note");
         _mainScreenButton.Content = Layouts.ScreenTitle(Layouts.Main);
@@ -430,6 +446,7 @@ public sealed partial class MainWindow : Window
         _nav.SelectedIndex = _page;
         ShowPage(_page);
         _canvasToggle.IsChecked = _settings.ShowCanvas;
+        _numbersToggle.IsChecked = _settings.ShowPlaceNumbers;
         RefreshState();
         Done();
     }
@@ -450,18 +467,19 @@ public sealed partial class MainWindow : Window
         _weatherNow = _statePanel = _stateAida = _stateGame = _stateMedia = _stateHeadset = _stateMouse = _stateSessions = _stateLimits = null;
         _pageHost.Content = index switch
         {
-            0 => LayoutPage(),
-            1 => PanelPage(),
+            PanelSection => PanelPage(),
+            LayoutSection => LayoutPage(),
             2 => TemperatureWidgetPage("cpu", "CPU"),
             3 => TemperatureWidgetPage("gpu", "GPU"),
             4 => GamePage(),
-            5 => Scroll(Stack(Warning("mem"), Card(Ui.Header(T("nav.mem")), ColorPicker("mem"), Ui.Note(T("mem.note"))))),
+            5 => MemPage(),
             6 => DisksPage(),
             7 => NetPage(),
-            8 => PlayerPage(),
-            9 => ClaudePage(),
-            10 => WeatherPage(),
-            11 => BatteryPage(),
+            8 => ProcsPage(),
+            9 => PlayerPage(),
+            10 => ClaudePage(),
+            11 => WeatherPage(),
+            BatterySection => BatteryPage(),
             _ => GeneralPage()
         };
         RefreshState();
@@ -504,31 +522,59 @@ public sealed partial class MainWindow : Window
     /// </summary>
     UIElement LayoutPage()
     {
-        var stack = Stack(Card(
-            Ui.Combo(T("layout.screen"), Layouts.Screens, _screen, Layouts.ScreenTitle, s =>
-            {
-                if (_rebuildingUi) return;
-                ChooseScreen(s);
-            }, T("layout.screen.note")),
-            Ui.Note(T("layout.note"))));
+        var aspect = _host.Aspect;
+        var grid = Layouts.GridFor(_settings, aspect, _screen);
 
-        var geometry = Layouts.Geometry(_screen);
-        var slots = _settings.PanelLayout[_screen];
+        // текущая сетка картинкой и кнопка окна со всеми сетками соотношения: в выпадающем
+        // списке были бы только их названия
+        var picture = GridPreview.Draw(aspect, grid, GridPreview.Width(aspect, 48000), captions: true);
+        picture.HorizontalAlignment = HorizontalAlignment.Left;
+        picture.Margin = new Thickness(0, 4, 0, 8);
+        picture.ToolTip = grid.Title;
+        var choose = Ui.Btn(T("layout.grid.choose"), () =>
+        {
+            var dialog = new GridPickerDialog(aspect, grid.Id, Layouts.ScreenTitle(_screen), this);
+            if (dialog.ShowDialog() != true || dialog.Result is not { } id || id == grid.Id) return;
+            Layouts.ChooseGrid(_settings, aspect, _screen, id);
+            _selected = -1;
+            FormEdited();
+        });
+        choose.Margin = new Thickness(0);
+        var gridBlock = new StackPanel();
+        gridBlock.Children.Add(picture);
+        gridBlock.Children.Add(choose);
+
+        var stack = Stack(
+            Card(
+                Ui.Check(T("layout.gamescreen"), _settings.GameScreen, v =>
+                {
+                    if (_rebuildingUi) return;
+                    _settings.GameScreen = v;
+                    Touch();
+                }, T("layout.gamescreen.note"))),
+            Card(
+                Ui.Combo(T("layout.screen"), Layouts.Screens, _screen, Layouts.ScreenTitle, s =>
+                {
+                    if (_rebuildingUi) return;
+                    ChooseScreen(s);
+                }, T("layout.screen.note")),
+                Ui.Labeled(T("layout.grid"), gridBlock, T("layout.grid.note"))));
+
+        var slots = Layouts.Slots(_settings, aspect, _screen);
         Border? selectedCard = null;
 
         // Места свёрнуты до строки с названием и тем, что в них стоит; развёрнуто одно,
         // выбранное здесь или на холсте. Длинный список раскрытых мест читался кашей, а
         // прокрутка над ним то и дело попадала в выпадающий список (просьба пользователя 05.12.2026).
-        for (int i = 0; i < geometry.Count; i++)
+        for (int i = 0; i < grid.Places.Length; i++)
         {
             int index = i;
-            var kind = geometry[i];
+            var place = grid.Places[i];
+            var kind = place.Kind;
             var slot = slots[i];
             bool open = i == _selected;
 
-            string Name(string id) => kind == SlotKind.Small && id is "cpu" or "gpu" ? T("layout.compact", Layouts.Find(id)!.Title)
-                                    : kind == SlotKind.Wide && id == "claude" ? T("layout.large", Layouts.Find(id)!.Title)
-                                    : Layouts.Find(id)!.Title;
+            string Name(string id) => Layouts.Find(id)!.Title;
             string summary = slot.Triggers.Count > 0
                 ? T("layout.summary", Name(slot.Main), string.Join(", ", slot.Triggers.Select(t => Layouts.Find(t)!.Title)))
                 : Name(slot.Main);
@@ -545,7 +591,7 @@ public sealed partial class MainWindow : Window
                 VerticalAlignment = VerticalAlignment.Center,
                 Inlines =
                 {
-                    new System.Windows.Documents.Run(Layouts.PlaceTitle(_screen, i)) { FontWeight = FontWeights.SemiBold },
+                    new System.Windows.Documents.Run(Layouts.PlaceTitle(i)) { FontWeight = FontWeights.SemiBold },
                     new System.Windows.Documents.Run("   " + summary) { Foreground = Ui.FgDim }
                 }
             });
@@ -555,14 +601,15 @@ public sealed partial class MainWindow : Window
             if (open)
             {
                 var mains = Layouts.Widgets.Where(w => w.Fits.Contains(kind)).Select(w => w.Id).ToList();
-                var triggerKind = Layouts.TriggerKind(kind);
-                var candidates = Layouts.Widgets.Where(w => w.HasCondition && w.Fits.Contains(triggerKind)).Select(w => w.Id).ToList();
+                var triggerKind = Layouts.TriggerKind(place);
+                var candidates = Layouts.Widgets.Where(w => w.HasCondition && triggerKind is { } tk && w.Fits.Contains(tk)).Select(w => w.Id).ToList();
 
                 var mainCombo = Ui.Combo(T("layout.widget"), mains, slot.Main, Name, id =>
                 {
                     if (_rebuildingUi) return;
                     slot.Main = id;
                     slot.Triggers.Remove(id);
+                    Layouts.Store(_settings, aspect, _screen, slots);
                     LayoutEdited(index);
                     // списки по условию зависят от основного виджета; страница пересобирается после события списка
                     Dispatcher.BeginInvoke(() => ShowPage(_page), DispatcherPriority.Input);
@@ -588,6 +635,7 @@ public sealed partial class MainWindow : Window
                             if (id.Length == 0) slot.Triggers.RemoveAt(at);
                             else if (at < slot.Triggers.Count) slot.Triggers[at] = id;
                             else slot.Triggers.Add(id);
+                            Layouts.Store(_settings, aspect, _screen, slots);
                             LayoutEdited(index);
                             // следующий список появляется или пропадает вместе с этим выбором
                             Dispatcher.BeginInvoke(() => ShowPage(_page), DispatcherPriority.Input);
@@ -608,6 +656,18 @@ public sealed partial class MainWindow : Window
         var scroll = Scroll(stack);
         if (selectedCard != null) Dispatcher.BeginInvoke(() => selectedCard.BringIntoView(), DispatcherPriority.Loaded);
         return scroll;
+    }
+
+    /// <summary>The aspect or a grid changed: the panel window, the canvas and this page take the new form.</summary>
+    void FormEdited()
+    {
+        _host.PlacePanel();
+        _host.LayoutChanged();
+        FitCanvas();
+        SyncPreview();
+        Touch();
+        // страница пересобирается после события списка: места другие
+        Dispatcher.BeginInvoke(() => ShowPage(_page), DispatcherPriority.Input);
     }
 
     void LayoutEdited(int index)
@@ -645,7 +705,7 @@ public sealed partial class MainWindow : Window
     {
         _mainScreenButton.IsChecked = _screen == Layouts.Main;
         _gameScreenButton.IsChecked = _screen == Layouts.Game;
-        _host.SetPreview(_screen, _selected, _triggersToggle.IsChecked == true);
+        _host.SetPreview(_screen, _selected, _triggersToggle.IsChecked == true, _settings.ShowPlaceNumbers);
     }
 
     // ---- раздел «Панель» ---------------------------------------------------
@@ -665,8 +725,8 @@ public sealed partial class MainWindow : Window
             ? (_settings.ScreenModel.Length > 0 ? T("panel.screen.missing", _settings.ScreenModel) : T("panel.screen.none"))
             : monitors.First(m => m.DeviceName == device).DisplayName;
 
-        _statePanel = Ui.Value();
-        _stateAida = Ui.Value();
+        var aspects = new List<string> { Layouts.Auto };
+        aspects.AddRange(Layouts.Aspects.Select(a => a.Id));
 
         var page = Scroll(Stack(
             Card(
@@ -690,6 +750,14 @@ public sealed partial class MainWindow : Window
                     Touch();
                     ShowPage(_page);   // масштаб и перемещение доступны только окну
                 }, T("panel.fullscreen.note")),
+                Ui.Combo(T("layout.aspect"), aspects, _settings.PanelAspect,
+                    id => id == Layouts.Auto ? T("layout.aspect.auto", Layouts.Resolve(Layouts.Auto, _host.ScreenRatio).Id) : id, id =>
+                    {
+                        if (_rebuildingUi) return;
+                        _settings.PanelAspect = id;
+                        _selected = -1;
+                        FormEdited();
+                    }, T("layout.aspect.note")),
                 Ui.Slider(T("panel.scale"), _settings.PanelScale, 15, 100, 5, v =>
                 {
                     if (_rebuildingUi) return;
@@ -706,25 +774,21 @@ public sealed partial class MainWindow : Window
                 }, T("panel.topmost.note"), enabled: !_settings.PanelFullscreen),
                 MoveButtons()),
             Card(
-                Ui.Header(T("state.header")),
-                Ui.Readout(T("state.panel"), _statePanel),
-                Ui.Readout(T("state.aida"), _stateAida, T("state.aida.note"))),
-            Card(
                 Ui.Header(T("look.header")),
-                Ui.Combo(T("look.language"), Loc.Available, _settings.PanelLanguage, Loc.DisplayName, code =>
+                // выше 120 % крупный текст уже не помещается в карточки
+                Ui.Slider(T("layout.zoom"), Math.Min(_settings.PanelZoom, ZoomMax), 50, ZoomMax, 5, v =>
                 {
                     if (_rebuildingUi) return;
-                    _settings.PanelLanguage = code;
-                    _host.PanelLanguageChanged();
+                    _settings.PanelZoom = v;
+                    _host.LayoutChanged();
                     Touch();
-                }, T("look.language.note")),
+                }, " %", T("layout.zoom.note")),
                 Ui.Check(T("look.glow"), _settings.Glow, v =>
                 {
                     if (_rebuildingUi) return;
                     _settings.Glow = v;
                     WidgetEdited();
                 }, T("look.glow.note")))));
-        RefreshState();
         return page;
     }
 
@@ -909,6 +973,18 @@ public sealed partial class MainWindow : Window
             AxisCheck(id, false, "hw.axis"),
             AxisCheck(id, true, "hw.axis.mini")), SensorsCard(id)));
     }
+
+    /// <summary>Memory: colour and what the chart of the large card shows.</summary>
+    UIElement MemPage() => Scroll(Stack(Warning("mem"), Card(
+        Ui.Header(T("nav.mem")),
+        ColorPicker("mem"),
+        Ui.Combo(T("mem.chart"), WidgetOptions.MemCharts, WidgetOptions.Chart(_settings, "mem"), c => T("mem.chart." + c), c =>
+        {
+            if (_rebuildingUi) return;
+            WidgetOptions.Edit(_settings, "mem").Chart = c;
+            WidgetEdited();
+        }, T("mem.chart.note")),
+        Ui.Note(T("mem.note")))));
 
     /// <summary>Numbers on the vertical scale of the widget's chart, in the large card or in a small place.</summary>
     UIElement AxisCheck(string id, bool mini, string key) =>
@@ -1141,6 +1217,30 @@ public sealed partial class MainWindow : Window
         Touch();
         ShowPage(_page);
     }
+
+    /// <summary>Process top: colour, what the small and large cards sort by, and when the top comes forward.</summary>
+    UIElement ProcsPage() => Scroll(Stack(Card(
+        Ui.Header(T("nav.procs")),
+        ColorPicker("procs"),
+        Ui.Combo(T("procs.sort"), new[] { "cpu", "mem" }, WidgetOptions.Sort(_settings), s => T("procs.sort." + s), s =>
+        {
+            if (_rebuildingUi) return;
+            WidgetOptions.Edit(_settings, "procs").Sort = s;
+            WidgetEdited();
+        }, T("procs.sort.note")),
+        Ui.Slider(T("procs.trigger"), _settings.ProcsTriggerLoad, 30, 100, 5, v =>
+        {
+            if (_rebuildingUi) return;
+            _settings.ProcsTriggerLoad = v;
+            Touch();
+        }, " %", T("procs.trigger.note")),
+        Ui.Slider(T("procs.trigger.time"), _settings.ProcsTriggerSeconds, 3, 60, 1, v =>
+        {
+            if (_rebuildingUi) return;
+            _settings.ProcsTriggerSeconds = v;
+            Touch();
+        }, T("unit.s"), T("procs.trigger.time.note")),
+        Ui.Note(T("procs.note")))));
 
     UIElement NetPage() => Scroll(Stack(Warning("net"), Card(
         Ui.Header(T("nav.net")),
@@ -1403,6 +1503,13 @@ public sealed partial class MainWindow : Window
                 // страница пересобирается после события списка: список сам входит в неё
                 Dispatcher.BeginInvoke(ApplyLanguage, DispatcherPriority.Input);
             }, T("general.language.note")),
+            Ui.Combo(T("look.language"), Loc.Available, _settings.PanelLanguage, Loc.DisplayName, code =>
+            {
+                if (_rebuildingUi) return;
+                _settings.PanelLanguage = code;
+                _host.PanelLanguageChanged();
+                Touch();
+            }, T("look.language.note")),
             Ui.Check(T("general.autostart"), _settings.Autostart, v =>
             {
                 if (_rebuildingUi) return;
@@ -1425,15 +1532,25 @@ public sealed partial class MainWindow : Window
                 Touch();
             }, T("general.backdrop.note")));
 
+        _statePanel = Ui.Value();
+        _stateAida = Ui.Value();
+        var state = Card(
+            Ui.Header(T("state.header")),
+            Ui.Readout(T("state.panel"), _statePanel),
+            Ui.Readout(T("state.aida"), _stateAida, T("state.aida.note")));
+
         var about = Card(
             Ui.Header(T("about.header")),
             Ui.Readout(T("about.version"), Ui.Value(Version)),
             Ui.Caption(T("about.files")),
             Ui.PathLink(Path.Combine(Config.Folder, "config.json")),
             Ui.PathLink(Path.Combine(Config.Folder, "MonitoringDisplay.log")),
-            Ui.PathLink(Loc.Directory));
+            Ui.PathLink(Loc.Directory),
+            Ui.Caption(T("about.project")),
+            Ui.WebLink("https://github.com/Wa1den/MonitoringDisplay"),
+            Ui.Badge(T("about.donate"), "Tribute", "https://web.tribute.tg/d/WaG"));
 
-        return Scroll(Stack(behaviour, about));
+        return Scroll(Stack(behaviour, state, about));
     }
 
     // ---- правки -----------------------------------------------------------

@@ -18,7 +18,8 @@ namespace MonitoringDisplay;
 /// spectrum; <c>--page &lt;n&gt;</c>
 /// opens the settings window on that section; <c>--place &lt;screen&gt;:&lt;n&gt;</c> opens the layout page
 /// on that screen with that place selected; <c>--kill-browser &lt;s&gt;</c> kills the WebView2 browser
-/// process after that many seconds, to check that the page comes back.
+/// process after that many seconds, to check that the page comes back; <c>--panel-size &lt;w&gt;x&lt;h&gt;</c>
+/// gives a sandbox panel that size in pixels, to see the other forms of the grid without such a screen.
 /// </summary>
 public partial class App : Application
 {
@@ -72,7 +73,9 @@ public partial class App : Application
             e.Args.Contains("--fake-game"),
             int.TryParse(Arg(e.Args, "--kill-browser"), out int kill) ? kill : 0,
             e.Args.Contains("--fake-batteries"),
-            e.Args.Contains("--fake-media"));
+            e.Args.Contains("--fake-media"),
+            Arg(e.Args, "--panel-size")?.Split('x') is [var pw, var ph] && int.TryParse(pw, out int panelW) && int.TryParse(ph, out int panelH) ? (panelW, panelH) : null,
+            e.Args.Contains("--fake-procs"));
 
         if (Arg(e.Args, "--place")?.Split(':') is [var placeScreen, var placeIndex] && int.TryParse(placeIndex, out int placeAt))
             MonitoringDisplay.MainWindow.StartPlace = (placeScreen, placeAt);

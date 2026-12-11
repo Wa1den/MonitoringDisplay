@@ -26,6 +26,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .wx svg{width:96px;height:96px;flex:none}
 .wxT{font-size:100px;font-weight:300;line-height:1;flex:none}
 .wxD{font-size:54px;color:var(--t2);overflow:hidden;text-overflow:ellipsis}
+.wxD.two{font-size:40px;line-height:1.1;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .bats{display:flex;gap:40px;margin-left:auto;flex:none}
 .bat{display:flex;align-items:center;gap:10px;font-size:60px;font-weight:300}
 .bat svg{width:58px;height:58px}
@@ -35,10 +36,27 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .bat.low small{color:#fff;opacity:.85}
 .clock{font-size:150px;font-weight:200;line-height:.9;letter-spacing:-.01em;flex:none}
 
-/* сетка: два ряда, шесть колонок; блок нижнего ряда — 2 колонки, то есть 1/6 экрана */
+/* шапка 9:16 в две строки: дата и погода слева, часы и заряд справа */
+[data-header="two"] #stage{grid-template-rows:230px 1fr}
+[data-header="two"] #top{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"date clock" "wx bats";align-content:center;gap:4px 30px}
+[data-header="two"] .date{grid-area:date;align-self:end}
+[data-header="two"] .wx{grid-area:wx}
+[data-header="two"] .clock{grid-area:clock;justify-self:end}
+[data-header="two"] .bats{grid-area:bats;justify-self:end;align-self:center;margin-left:0}
+/* шапка полосы 1:4 столбцом: часы, дата, погода, заряд */
+[data-header="stack"] #stage{grid-template-rows:500px 1fr}
+[data-header="stack"] #top{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"clock" "date" "wx" "bats";align-content:center;justify-items:start;gap:10px}
+[data-header="stack"] .clock{grid-area:clock;font-size:170px}
+[data-header="stack"] .date{grid-area:date}
+[data-header="stack"] .wx{grid-area:wx;max-width:100%}
+[data-header="stack"] .bats{grid-area:bats;margin-left:0;gap:10px 18px;flex-wrap:wrap}
+
+/* сетка: колонки и ряды присылает программа (G), у 16:9 по умолчанию два ряда по шесть колонок */
 #grid{display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:1fr 1fr;gap:16px;min-height:0}
+
+/* карточка — контейнер: её вариант подстраивается под размер и форму места (@container ниже) */
 .card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:28px;
-  padding:20px 30px;min-height:0;min-width:0;overflow:hidden;display:flex;flex-direction:column}
+  padding:20px 30px;min-height:0;min-width:0;overflow:hidden;display:flex;flex-direction:column;container-type:size}
 .hd{display:flex;align-items:center;gap:18px;min-width:0;white-space:nowrap;height:56px;flex:none}
 .lbl{display:inline-flex;align-items:center;gap:14px;font-weight:700;font-size:44px;letter-spacing:.06em;text-transform:uppercase;flex:none}
 .lbl:before{content:"";width:18px;height:18px;border-radius:5px;background:var(--c);align-self:center}
@@ -100,7 +118,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
   background:linear-gradient(160deg,#18284a 0%,#2c3f7a 45%,#7a4f9a 100%);box-shadow:0 12px 34px rgba(0,0,0,.5)}
 .cover svg{position:absolute;inset:0;width:100%;height:100%}
 .src{font-size:34px;font-weight:700;letter-spacing:.1em;color:var(--t3);text-transform:uppercase}
-.ttl{font-size:50px;font-weight:600;line-height:1.05;margin:6px 0 8px}
+.ttl{font-size:50px;font-weight:600;line-height:1.14;margin:4px 0 6px}
 .art{font-size:40px;color:var(--t2);line-height:1.15}
 .prog .bar{height:12px}
 .prog .bar i{background:var(--player)}
@@ -189,8 +207,12 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 /* плеер */
 .cover .coverImg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
 .cover.has .coverImg{display:block}
-.mTitle{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.mArtist{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:14px}
+/* слово длиннее строки («Ацетилсалициловая») переносится по буквам, а не обрезается справа */
+/* хвосты «у», «р», «g» уходят на 0,24 кегля ниже строки, а обрезка пропускает только 0,155:
+   отступ снизу их открывает, а верх следующей, обрезанной строки начинается ниже него */
+.mTitle{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;padding-bottom:.09em}
+/* строка одна, поэтому хвостам букв даётся полная высота строки шрифта */
+.mArtist{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:6px;line-height:1.32}
 .prog .bar i{transition:none}
 
 /* сеть: приём цветом, отдача серым; стрелки у чисел служат легендой графика */
@@ -243,6 +265,241 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 /* перемещение окна панели: рамка с подсказкой поверх сцены, нажатие уходит программе */
 body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
   border:max(3px,.5vh) dashed rgba(255,255,255,.7);background:rgba(0,0,0,.45);color:#fff;font-size:7vh;font-weight:600;cursor:move;z-index:10}
+
+/* ===== варианты виджетов по размеру места: k-S — малое, k-W — большое, k-F — очень большое.
+   Карточки свёрстаны под места 16:9 (малое около 616×437, большое 940×437), а запросы
+   @container подгоняют их под низкие места 9:16 и высокие места полосы 1:4 */
+
+/* низкое место (9:16, четыре ряда около 400): кольцо CPU и GPU меньше, память плотнее */
+@container (max-height: 420px){
+  .hw{grid-template-columns:260px 1fr}
+  .hw .gauge{width:260px;height:260px}
+  .hw .gv .n{font-size:120px}
+  .hw .gv .sv{top:calc(50% + 54px)}
+  .mrow{margin-top:6px}
+  .mrow .t{margin-bottom:6px}
+  .note{margin-top:2px}
+  .quota .gauge{width:170px;height:170px}
+  .qt{margin-top:-20px}
+  .ses{height:46px}
+  .drives{margin-top:0}
+  .drive .t{margin-bottom:2px}
+  .drive .t em{font-size:52px}
+  .drive .bar{height:14px}
+}
+/* высокое место (большое на полосе 1:4): кольцо сверху, показатели и график под ним */
+@container (aspect-ratio < 1){
+  .hw{grid-template-columns:1fr;grid-template-rows:auto 1fr;gap:20px 0}
+  .hw .gauge{justify-self:center}
+}
+
+/* компактные CPU и GPU: график занимает всё, что осталось под кольцом, — в почти квадратном
+   месте он выше, чем в плоском */
+.mini .plot{height:max(130px,calc(100cqh - 270px))}
+
+/* память: большая — RAM и VRAM в две колонки крупно и график занятой памяти под ними */
+.card[data-w="mem"] .plot{display:none}
+.k-W[data-w="mem"]{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto minmax(0,1fr);column-gap:56px;align-content:start}
+.k-W[data-w="mem"] .hd{grid-column:1/-1}
+.k-W[data-w="mem"] .mrow .t b{font-size:80px}
+.k-W[data-w="mem"] .plot{display:block;grid-column:1/-1;margin-top:10px}
+@container (aspect-ratio < 1){ .k-W[data-w="mem"]{grid-template-columns:1fr;grid-template-rows:auto auto auto minmax(0,1fr)} }
+
+/* диски: в большом месте в две колонки и крупнее */
+.k-W .drives{display:grid;grid-template-columns:1fr 1fr;gap:8px 56px;align-content:space-around}
+.k-W .drive .t b{font-size:60px;width:84px}
+.k-W .drive .t span{font-size:46px}
+.k-W .drive .t em{font-size:64px}
+.k-W .drive .bar{height:20px}
+@container (aspect-ratio < 1){ .k-W .drives{grid-template-columns:1fr} }
+/* диски не помещаются по высоте (fitDrives): полоса в строке справа от свободного места, буква
+   ближе к числу. Колонки общие для всех строк, чтобы полосы начинались ровно; dense ставит
+   полосу назад в третью колонку её строки, хотя в разметке она идёт после температуры */
+.drives{min-height:0}
+.card .drives.tight{display:grid;grid-template-columns:auto auto minmax(60px,1fr) auto;grid-auto-flow:row dense;
+  align-content:space-evenly;align-items:center;column-gap:18px}
+.drives.tight .drive,.drives.tight .drive .t{display:contents}
+.card .drives.tight .drive .t b{width:auto;margin-right:-6px}
+.drives.tight .drive .t span{flex:none}
+.drives.tight .drive .bar{grid-column:3}
+.drives.tight .drive .t em{grid-column:4;text-align:right}
+
+/* сеть: в большом месте числа крупнее */
+.k-W .nrow{gap:70px}
+.k-W .nv i{font-size:64px}
+.k-W .nv b{font-size:96px}
+.k-W .nv small{font-size:40px}
+
+/* Claude: очень большая — оба лимита кольцами рядом, справа до десяти сессий в две колонки */
+.k-F .cw{grid-template-columns:auto 1fr;gap:0 56px}
+.k-F .cwl{justify-content:center}
+.k-F .cwg{display:flex;gap:36px;align-items:center}
+.k-F .cw .cwW{display:block}
+.k-F .cwl .cwk{display:none}
+.k-F .cw .gauge{width:min(290px,calc(100cqh - 70px));height:min(290px,calc(100cqh - 70px))}
+.k-F .cw .gv .n{font-size:110px}
+/* колонки сессий по пять: пока сессий не больше пяти, одна колонка на всю ширину */
+.k-F .cw .sess{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;grid-template-rows:repeat(5,auto);column-gap:56px}
+/* в остальных местах недельный лимит строкой под кольцом; второе кольцо — в высоком месте,
+   где кольца встают рядом над сессиями */
+.cwg{display:contents}
+.cw .cwW{display:none}
+/* в кольце недели слова «week» нет: оно заходит на дугу, неделю и так отличает день сброса */
+.cwW .rs [data-l="week"]{display:none}
+/* высокое и широкое место большого экрана, большое и очень большое: оба лимита кольцами друг под
+   другом слева, сессии справа; кольца меньше 250, поэтому время сброса мельче и выше */
+@container (min-height: 480px) and (aspect-ratio >= 1.3){
+  .card .cw{grid-template-columns:auto 1fr;gap:0 56px}
+  .card .cwl{justify-content:center}
+  .card .cwg{display:flex;flex-direction:column;align-items:center;gap:24px}
+  .card .cw .cwW{display:block}
+  .card .cwl .cwk{display:none}
+  .card .cw .gauge{width:min(290px,calc(50cqh - 56px));height:min(290px,calc(50cqh - 56px))}
+  .card .cw .gv .n{font-size:96px}
+  .card .cw .gv .rs{top:calc(50% + 44px);font-size:26px}
+}
+@container (aspect-ratio < 1.3){
+  .card .cw{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);gap:24px 0}
+  .cwg{display:flex;justify-content:center;gap:60px}
+  .card .cwg .gauge{width:min(300px,42cqw);height:min(300px,42cqw)}
+  .cw .cwW{display:block}
+  .cwl .cwk{display:none}
+  /* столбцом: строк столько, сколько целиком помещается, лишние сессии в строках нулевой высоты */
+  .k-F .cw .sess{grid-template-columns:1fr;grid-auto-flow:row;grid-template-rows:repeat(auto-fill,60px);grid-auto-rows:0;overflow:hidden;height:100%}
+}
+
+/* плеер: в большом месте обложка и текст крупнее, обложка растёт с высотой места; в очень
+   большом обложка во всю высоту слева, текст справа */
+.k-W .cover{width:max(250px,min(calc(100cqh - 200px),42cqw));height:max(250px,min(calc(100cqh - 200px),42cqw))}
+.k-W .ttl{font-size:58px}
+.k-W .art{font-size:46px}
+.k-F[data-w="player"]{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;column-gap:48px}
+.k-F[data-w="player"] .pl{display:contents}
+.k-F[data-w="player"] .cover{grid-column:1;grid-row:1/3;width:min(100cqh,45cqw);height:min(100cqh,45cqw);align-self:center}
+.k-F[data-w="player"] .mText{grid-column:2;grid-row:1;position:relative;z-index:1;min-height:0;overflow:hidden}
+/* три строки названия по 76 px в месте высотой 437 наезжают на исполнителя и полосу: здесь две,
+   три — только в высоком месте большого экрана */
+.k-F .mTitle{-webkit-line-clamp:2}
+@container (min-height: 480px){ .k-F .mTitle{-webkit-line-clamp:3} }
+.k-F[data-w="player"] .prog{grid-column:2;grid-row:2}
+.k-F .src{font-size:40px}
+.k-F .ttl{font-size:76px;margin:10px 0 14px}
+.k-F .art{font-size:54px}
+.k-F .times{font-size:42px}
+/* высокое место: обложка сверху по центру, текст под ней */
+@container (aspect-ratio < 1){
+  .card[data-w="player"]{display:flex;flex-direction:column;justify-content:space-between}
+  .card[data-w="player"] .pl{display:flex;flex-direction:column;align-items:stretch;gap:20px}
+  .card[data-w="player"] .cover{grid-row:auto;align-self:center;width:min(100cqw,48cqh);height:min(100cqw,48cqh)}
+  .card[data-w="player"] .mText{grid-row:auto}
+}
+
+/* игра: в большом месте как суженная, в малом — FPS, 1 % low и время кадра поверх графика */
+@container (max-width: 1000px){
+  .narrow .game{gap:0 30px}
+  .narrow .fpsBig b{font-size:150px}
+  .narrow .fpsBig span{font-size:38px;margin-top:14px}
+  .narrow .game .v{font-size:60px}
+  .narrow .game .k{font-size:32px}
+}
+@container (aspect-ratio < 1){
+  .game{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);gap:20px 0}
+  .fpsBig{flex-direction:row;align-items:baseline;gap:24px}
+  .card .game .stats{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:14px}
+}
+/* суженная игра в высоком месте (большой экран): слева FPS и под ним 1 % low, справа оба
+   графика с подписями вместо показателей */
+.lowBig{display:none}
+.dualOpt .plot2,.dualOpt .pcap{display:none}
+@container (min-height: 480px) and (aspect-ratio >= 1){
+  .dualOpt .stats{display:none}
+  .dualOpt .plot2,.dualOpt .pcap{display:block}
+  .dualOpt .pcap{margin-top:0}
+  .dualOpt .plot2{margin-top:10px}
+  .dualOpt .right{gap:6px}
+  .dualOpt .lowBig{display:flex;flex-direction:column;margin-top:44px}
+  .game .fpsBig .lowBig b{font-size:110px;font-weight:300;line-height:.9;width:auto}
+  .game .fpsBig .lowBig span{font-size:36px;margin-top:12px}
+}
+
+/* высокое малое место (большой экран, около 555×577): у CPU и GPU под кольцом оба графика друг
+   под другом до краёв карточки, у памяти под полосами её график, как у малых CPU и GPU */
+@container (min-height: 480px){
+  .mini.dualOpt .plot{position:static;height:auto;flex:1;min-height:0;margin:0 -30px}
+  .mini.dualOpt .plot2{display:block;margin-bottom:-20px}
+  .mini.dualOpt .pcap{display:block;margin:12px 0 4px}
+  .k-S[data-w="mem"] .plot{display:block;position:absolute;left:0;right:0;bottom:0;height:max(120px,calc(100cqh - 400px));margin:0}
+}
+
+/* топ процессов: строка — иконка, имя, число и полоса под именем; строк столько, сколько
+   целиком помещается по высоте, лишние — в строках нулевой высоты */
+:root{--procs:#d55181}
+.pbody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);gap:0 56px;margin-top:6px}
+.pcol{display:flex;flex-direction:column;min-height:0;min-width:0}
+.pcol .pcap{margin-top:0;margin-bottom:6px}
+.plist{flex:1;min-height:0;display:grid;grid-template-rows:repeat(auto-fill,66px);grid-auto-rows:0;overflow:hidden;align-content:start}
+.pr{display:grid;grid-template-columns:48px minmax(0,1fr) auto;grid-template-rows:auto 6px;column-gap:16px;row-gap:4px;align-content:center;overflow:hidden}
+.pi{grid-row:1/3;width:44px;height:44px;align-self:center;border-radius:10px;position:relative;overflow:hidden;
+  background:rgba(255,255,255,.08)}
+.pi::before{content:attr(data-a);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:600;color:var(--t2)}
+.pi img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.pn{font-size:38px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv{font-size:40px;font-weight:400;line-height:1.2;white-space:nowrap;text-align:right}
+.pv small{font-size:26px;color:var(--t2);margin-left:4px}
+.pr .bar{grid-column:2/-1;height:6px}
+.pr .bar i{background:var(--procs)}
+.procs .ph{display:none}
+/* большая: столбцы CPU и памяти, подписи столбцов в заголовке над ними */
+.k-W.procs .pr{grid-template-columns:48px minmax(0,1fr) 150px 170px}
+.k-W.procs .ph{display:block;font-size:30px;color:var(--t3);text-align:right}
+.k-W.procs .phC{width:150px;margin-left:auto}
+.k-W.procs .phM{width:170px;margin-left:16px}
+.k-W.procs .pvM{color:var(--t2)}
+/* очень большая: два списка рядом, по процессору и по памяти */
+.k-F.procs .pbody{grid-template-columns:repeat(2,minmax(0,1fr))}
+@container (aspect-ratio < 1.3){ .k-F.procs .pbody{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr));gap:20px 0} }
+/* узкое большое место (9:16, полоса 1:4): память уходит под загрузку строкой мельче, имени
+   остаётся вся ширина без двух столбцов */
+@container (max-width: 760px){
+  .k-W.procs .plist{grid-template-rows:repeat(auto-fill,76px)}
+  .k-W.procs .pr{grid-template-columns:48px minmax(0,1fr) auto;grid-template-rows:auto auto;row-gap:2px}
+  .k-W.procs .pvM{grid-column:3;grid-row:2;font-size:28px;line-height:1.1}
+  .k-W.procs .pvM small{font-size:20px}
+  .k-W.procs .pr .bar{grid-column:2;grid-row:2;align-self:center}
+  .k-W.procs .ph{display:none}
+}
+
+/* сеть в высоком месте: приём и отдача отдельными графиками с подписями */
+.netPart{display:none}
+@container (min-height: 480px){
+  .net .netPart{display:block}
+  .net .plot:not(.netPart){display:none}
+  .net .plot.netPart{margin-top:4px}
+}
+
+/* номер места поверх карточки холста: по нему место ищется в списке раскладки */
+.pnum{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:5;
+  font-size:min(320px,75cqh);font-weight:700;line-height:1;color:rgba(255,255,255,.3);
+  text-shadow:0 0 30px rgba(0,0,0,.8),0 0 6px rgba(0,0,0,.6)}
+/* показатели — у верха карточки, рядом с числом FPS: так они меньше заходят на график под ними */
+/* два графика на полосе 1:4: подпись над каждым, высота поровну */
+.pcap{font-size:30px;color:var(--t3);margin-top:14px;flex:none}
+.dual .plot{margin-top:6px}
+
+/* заряд на полосе 1:4 мельче и в одну строку; в две — только от четырёх устройств */
+[data-header="stack"] .bats{flex-wrap:nowrap;gap:22px}
+[data-header="stack"] .bats:has(> :nth-child(4)){flex-wrap:wrap;gap:10px 22px}
+[data-header="stack"] .bat{font-size:50px;gap:8px}
+[data-header="stack"] .bat svg{width:48px;height:48px}
+[data-header="stack"] .bat small{font-size:28px}
+[data-header="stack"] .bat .bolt{width:32px;height:32px}
+[data-header="stack"] .bat.low span{padding:0 10px 3px}
+
+.fpsS .top{display:flex;flex-wrap:wrap;align-items:flex-start;gap:0 34px;position:relative;z-index:1}
+.fpsS .fpsBig b{font-size:130px;width:auto}
+.fpsS .fpsBig span{font-size:38px;margin-top:10px}
+.fpsS .lines{padding-top:4px;font-size:38px}
+.fpsS .plot{position:absolute;left:0;right:0;bottom:0;height:58%;margin:0;opacity:.55}
 </style>
 </head>
 <body>
@@ -336,6 +593,7 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
       <div class="bar" style="--c:var(--gpu)"><i class="vramBar"></i></div>
       <div class="note"><span data-v="vram.temp"></span>° · <span data-v="vram.volt" data-d="3"></span> <span data-l="v">V</span></div>
     </div>
+    <div class="plot" data-chart="ram.pct" data-min="0" data-max="100" data-grid="0,50,100" data-unit="%" data-noy data-smooth="5" data-xl="" style="--c:var(--mem)"></div>
   </section>
 
   <section class="card" data-w="disks">
@@ -366,8 +624,13 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
     <div class="hd"><span class="lbl" style="--c:var(--ai)">Claude</span><span class="r claudeCount" data-tip="claude.count"></span></div>
     <div class="cw">
       <div class="cwl">
-        <div class="gauge" data-gauge="claude.h5" data-min="0" data-max="100" data-warn="90" data-stroke="13" style="--c:var(--ai)">
-          <div class="gv"><div class="n"><span data-v="claude.h5"></span><small>%</small></div><div class="rs h5time" data-tip="claude.h5reset"></div></div>
+        <div class="cwg">
+          <div class="gauge" data-gauge="claude.h5" data-min="0" data-max="100" data-warn="90" data-stroke="13" style="--c:var(--ai)">
+            <div class="gv"><div class="n"><span data-v="claude.h5"></span><small>%</small></div><div class="rs h5time" data-tip="claude.h5reset"></div></div>
+          </div>
+          <div class="gauge cwW" data-gauge="claude.wk" data-min="0" data-max="100" data-warn="90" data-stroke="13" style="--c:var(--ai)">
+            <div class="gv"><div class="n"><span data-v="claude.wk"></span><small>%</small></div><div class="rs"><span data-l="week">week</span> <span class="wkresetShort" data-tip="claude.wkreset"></span></div></div>
+          </div>
         </div>
         <div class="cwk" data-tip="claude.wk"><span data-l="week">week</span> <b data-v="claude.wk"></b><b>%</b></div>
         <div class="cwk cwt wkresetShort" data-tip="claude.wkreset"></div>
@@ -380,7 +643,7 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
     <canvas class="eq"></canvas>
     <div class="pl">
       <div class="cover" data-tip="media.cover"><img class="coverImg" alt=""></div>
-      <div style="min-width:0">
+      <div class="mText" style="min-width:0">
         <div class="src mSrc" data-tip="media.app">Player</div>
         <div class="ttl mTitle" data-tip="media.title">—</div>
       </div>
@@ -401,10 +664,15 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
     <div class="plot" data-chart="net.down,net.up" data-colors="--net,--t2" data-min="0" data-max="auto" data-floor="1000" data-grid="auto" data-noy data-smooth="5" data-xl="" style="--c:var(--net)"></div>
   </section>
 
+  <section class="card procs" data-w="procs">
+    <div class="hd"><span class="lbl" style="--c:var(--procs)" data-l="procs">Processes</span><span class="r procsBy"></span><span class="ph phC">CPU</span><span class="ph phM" data-l="mem">Memory</span></div>
+    <div class="pbody"></div>
+  </section>
+
   <section class="card" data-w="fps">
     <div class="hd"><span class="lbl" style="--c:var(--t1)" data-l="game">Game</span><span class="sub gameName" data-tip="game.name"></span><span class="r gameTime" data-tip="game.time"></span></div>
     <div class="game">
-      <div class="fpsBig" data-tip="game.fps"><b data-v="game.fps"></b><span>FPS</span></div>
+      <div class="fpsBig" data-tip="game.fps"><b data-v="game.fps"></b><span>FPS</span><div class="lowBig" data-tip="game.low"><b data-v="game.low"></b><span data-l="low">1% low</span></div></div>
       <div class="right">
         <div class="stats">
           <div><div class="k" data-l="low">1% low</div><div class="v"><span data-v="game.low"></span></div></div>
@@ -417,6 +685,15 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
       </div>
     </div>
   </section>
+
+  <section class="card mini fpsS" data-w="fpsMini">
+    <div class="hd"><span class="lbl" style="--c:var(--t1)" data-l="game">Game</span><span class="sub gameName" data-tip="game.name"></span></div>
+    <div class="top">
+      <div class="fpsBig" data-tip="game.fps"><b data-v="game.fps"></b><span>FPS</span></div>
+      <div class="lines"><span data-l="low">1% low</span> <b data-v="game.low"></b><br><b data-v="game.ft" data-d="1"></b> <span data-l="ms">ms</span></div>
+    </div>
+    <div class="plot" data-chart="ft" data-min="0" data-max="40" data-grid="0,20,40" data-unit="ms" data-noy data-xl="" data-bleed style="--c:var(--fps)"></div>
+  </section>
 </div>
 
 <script>
@@ -428,14 +705,24 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
 const PREVIEW = location.search.includes('preview');
 if (PREVIEW) document.body.classList.add('preview');
 
-// геометрия экранов: размер мест в колонках из шести, как в Layout.cs
-const GEOMETRY = {main: [3, 3, 2, 2, 2], game: [6, 2, 2, 2]};
+// Сетки присылает программа (Layout.cs): для каждого экрана опорная сцена в px, в которых
+// свёрстаны карточки, число колонок и рядов и места по порядку. Место: k — размер (F — очень
+// большое, W — большое, S — малое), c и r — сколько колонок и рядов оно занимает, split —
+// можно ли сузить его, чтобы справа встал виджет по условию. Здесь — 16:9 по умолчанию, для
+// страницы без программы: макет в браузере.
+const PL = (k, c, r = 1, split = false) => ({k, c, r, split});
+let G = {zoom: 100, header: 'top', screens: {
+  main: {w: 1920, h: 1080, cols: 6, rows: 2, places: [PL('W', 3), PL('W', 3), PL('S', 2), PL('S', 2), PL('S', 2)]},
+  game: {w: 1920, h: 1080, cols: 6, rows: 2, places: [PL('F', 6, 1, true), PL('S', 2), PL('S', 2), PL('S', 2)]},
+}};
+let SCALE = 1;   // пикселей окна на пиксель сцены
+let fitFor = '';
 const N = 600;    // графики железа: 10 минут по секунде
 const NFT = 150;  // время кадра: 30 секунд, худший кадр за каждые 0,2 с
 
 let S = {};
 let H = {};
-let L = {main: [{m: 'cpu'}, {m: 'gpu'}, {m: 'mem'}, {m: 'disks'}, {m: 'claude'}], game: [{m: 'fps'}, {m: 'cpu'}, {m: 'gpu'}, {m: 'mem'}]};
+let L = {main: [{m: 'cpu'}, {m: 'gpu'}, {m: 'mem'}, {m: 'disks', t: ['player']}, {m: 'claude'}], game: [{m: 'fps'}, {m: 'cpu'}, {m: 'gpu'}, {m: 'mem', t: ['player']}]};
 let P = {screen: 'main', sel: -1, force: false};
 let W = {};   // настройки виджетов: цвет, график, порог, шкала
 // Подписи на языке панели: программа присылает их словарём (Loc.PanelStrings) перед первыми
@@ -444,7 +731,9 @@ let TR = {};
 const EN = {locale: 'en-GB', player: 'Player', paused: '{0} · paused', nothing: 'nothing plays', nolimits: 'no limits',
   resets: 'resets {0}', working: 'working', waiting: 'waiting', idle: 'idle', now: 'now', min: '{0} min', hours: '{0} h',
   nosessions: 'no sessions', sessions: '{0} sessions', nogame: 'no game', noping: 'no ping', pingms: '{0} ms',
-  gb: 'GB', kbs: 'KB/s', mbs: 'MB/s', ago30s: '−30 s', ago5m: '−5 min', drag: 'Drag the panel with the mouse'};
+  gb: 'GB', kbs: 'KB/s', mbs: 'MB/s', ago30s: '−30 s', ago5m: '−5 min', drag: 'Drag the panel with the mouse',
+  load: 'Load', temp: 'Temperature', fps: 'FPS', frametime: 'Frame time', download: 'Download', upload: 'Upload',
+  procs: 'Processes', mem: 'Memory', mb: 'MB'};
 const tr = (k, ...a) => (TR[k] ?? EN[k] ?? k).replace(/\{(\d)\}/g, (_, i) => a[+i]);
 
 /// Новый словарь: подписи шаблонов переписываются, и раскладка строится заново из них.
@@ -646,7 +935,64 @@ const all = sel => grid.querySelectorAll(sel);
 // текст и разметка меняются, только если изменились: иначе каждую секунду пересчитывалась бы вся страница
 const put = (e, text) => { if (e.textContent !== text) e.textContent = text; };
 const putHtml = (e, html) => { if (e._html !== html){ e._html = html; e.innerHTML = html; } };
+const esc = t => String(t).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
 const setText = (sel, text) => all(sel).forEach(e => put(e, text));
+
+/// Диски, которые не помещаются по высоте, идут плотнее: полоса встаёт в строку справа от
+/// свободного места (класс tight). Проверка — только когда изменились число дисков или размер
+/// списка, чтобы не пересчитывать разметку каждую секунду.
+function fitDrives(e){
+  const key = e.childElementCount + '|' + e.clientWidth + '|' + e.clientHeight;
+  if (e._fit === key || !e.firstElementChild) return;
+  e._fit = key;
+  e.classList.remove('tight');
+  // высота от верха первого диска до низа последнего: при переполнении space-around уводит
+  // строки и вверх, поэтому scrollHeight не годится
+  const span = e.lastElementChild.getBoundingClientRect().bottom - e.firstElementChild.getBoundingClientRect().top;
+  if (span > e.getBoundingClientRect().height + 1) e.classList.add('tight');
+}
+
+/// Топ процессов. Малая карточка — один список по выбранному порядку, большая — тот же список со
+/// столбцами CPU и памяти, очень большая — два списка рядом. Строк программа шлёт по десять,
+/// сколько поместится, решает сетка списка (лишние строки нулевой высоты). Разметка строится
+/// заново, только когда сменились программы в строках: иначе обновляются числа и полосы, и
+/// иконки не перезагружаются каждую секунду.
+function renderProcs(){
+  const cards = grid.querySelectorAll('.card[data-w="procs"]');
+  if (!cards.length) return;
+  const pr = S.procs || {cpu: [], mem: []}, sort = (W.procs && W.procs.sort) === 'mem' ? 'mem' : 'cpu';
+  const cpuText = c => nf(c >= 10 ? 0 : 1).format(c) + '<small>%</small>';
+  const memText = m => m >= 1024 ? nf(1).format(m / 1024) + `<small>${tr('gb')}</small>` : nf(0).format(m) + `<small>${tr('mb')}</small>`;
+  // полоса: загрузка от 25 % или от первой строки, память — от 1 ГБ или от первой строки
+  const scale = (list, by) => Math.max(by === 'cpu' ? 25 : 1024, ...list.map(a => by === 'cpu' ? a.c : a.m));
+  const icon = a => `<span class="pi" data-a="${esc((a.n || '?')[0])}">${a.i ? `<img src="https://panel.local/icon?k=${a.i}" alt="" onerror="this.remove()">` : ''}</span>`;
+  const row = (a, by, wide) => `<div class="pr" data-tip="procs.${by}">${icon(a)}<span class="pn">${esc(a.n)}</span>` +
+    (wide ? '<b class="pv pvC"></b><b class="pv pvM"></b>' : '<b class="pv"></b>') + '<div class="bar"><i></i></div></div>';
+  const fill = (listEl, list, by, wide) => {
+    const max = scale(list, by);
+    listEl.querySelectorAll('.pr').forEach((r, i) => {
+      const a = list[i];
+      if (wide){ putHtml(r.querySelector('.pvC'), cpuText(a.c)); putHtml(r.querySelector('.pvM'), memText(a.m)); }
+      else putHtml(r.querySelector('.pv'), by === 'cpu' ? cpuText(a.c) : memText(a.m));
+      r.querySelector('.bar i').style.width = Math.min(100, (by === 'cpu' ? a.c : a.m) / max * 100).toFixed(1) + '%';
+    });
+  };
+  cards.forEach(el => {
+    const kind = el.classList.contains('k-F') ? 'F' : el.classList.contains('k-W') ? 'W' : 'S';
+    const body = el.querySelector('.pbody');
+    const lists = kind === 'F' ? [['cpu', pr.cpu], ['mem', pr.mem]] : [[sort, sort === 'cpu' ? pr.cpu : pr.mem]];
+    const key = kind + '|' + lists.map(([by, l]) => by + ':' + l.map(a => a.n + (a.i || '')).join(',')).join('|');
+    if (body._key !== key){
+      body._key = key;
+      body.innerHTML = lists.map(([by, l]) =>
+        `<div class="pcol">${kind === 'F' ? `<div class="pcap">${by === 'cpu' ? 'CPU' : esc(tr('mem'))}</div>` : ''}` +
+        `<div class="plist">${l.map(a => row(a, by, kind === 'W')).join('')}</div></div>`).join('');
+    }
+    body.querySelectorAll('.plist').forEach((listEl, i) => fill(listEl, lists[i][1], lists[i][0], kind === 'W'));
+    // малая карточка называет порядок в заголовке, у большой над числами подписи столбцов
+    put(el.querySelector('.procsBy'), kind === 'S' ? (sort === 'cpu' ? 'CPU' : tr('mem')) : '');
+  });
+}
 
 function renderCards(){
   all('[data-v]').forEach(e => put(e, fmt(val(e.dataset.v), +e.dataset.d || 0)));
@@ -668,7 +1014,7 @@ function renderCards(){
   const drives = (S.disks || []).map(d =>
     `<div class="drive"><div class="t"><b data-tip="disk.free" data-arg="${d.l}">${d.l}:</b><span data-tip="disk.free" data-arg="${d.l}">${fmt(d.free)} ${tr('gb')}</span><em data-tip="disk.temp" data-arg="${d.l}">${fmt(d.temp)}°</em></div>` +
     `<div class="bar" style="--c:var(--ssd)" data-tip="disk.used" data-arg="${d.l}"><i style="width:${d.total ? (1 - d.free / d.total) * 100 : 0}%"></i></div></div>`).join('');
-  all('.drives').forEach(e => putHtml(e, drives));
+  all('.drives').forEach(e => { putHtml(e, drives); fitDrives(e); });
 
   // Claude: лимиты от мода, сессии из ~/.claude/sessions; busy — работает, idle — свободна,
   // остальное — ждёт ответа
@@ -678,7 +1024,6 @@ function renderCards(){
   setText('.wkreset', noLimits ? '' : tr('resets', c.wkreset || '—'));
   setText('.wkresetShort', c.wkreset || '');
   setText('.h5time', noLimits ? tr('nolimits') : (c.h5reset || ''));
-  const esc = t => String(t).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
   const ago = m => m < 1 ? tr('now') : m < 60 ? tr('min', m) : tr('hours', Math.floor(m / 60));
 
   // у каждой карточки своё число строк: в малой две, в крупной пять и время в статусе
@@ -696,6 +1041,7 @@ function renderCards(){
   });
 
   renderPlayer();
+  renderProcs();
 
   // скорость приходит в КБ/с; от тысячи — в МБ/с с одним знаком
   const rate = kb => kb == null ? ['—', ''] : kb >= 1000 ? [nf(1).format(kb / 1024), tr('mbs')] : [nf(0).format(kb), tr('kbs')];
@@ -752,34 +1098,44 @@ function renderPlayer(){
 /// Какой экран и какие карточки сейчас на панели. У места до трёх виджетов по условию по
 /// порядку приоритета: выходит первый, чьё условие выполнено (на холсте с галкой «По условию» —
 /// первый в списке). Он встаёт на место основного, остальные карточки не двигаются; в месте на
-/// всю ширину игра сужается до четырёх колонок, а виджет встаёт справа на две. CPU и GPU в
-/// месте на две колонки — компактные карточки.
+/// всю ширину виджет встаёт справа малой карточкой, а основной сужается. Очень большое место
+/// вертикального экрана сузить некуда, виджетов по условию у него нет.
+function screenNow(){ return PREVIEW ? P.screen : (S.scene === 'game' ? 'game' : 'main'); }
+
+/// Шаблон карточки для виджета в месте этого размера.
+function variant(id, kind){
+  if (id === 'cpu' || id === 'gpu') return kind === 'S' ? id + 'Mini' : id;
+  if (id === 'claude') return kind === 'S' ? 'claude' : 'claudeWide';
+  if (id === 'fps') return kind === 'S' ? 'fpsMini' : 'fps';
+  return id;
+}
+
 function plan(){
-  const screen = PREVIEW ? P.screen : (S.scene === 'game' ? 'game' : 'main');
+  const screen = screenNow(), grid = G.screens[screen], spots = grid.places;
   const active = S.active || {};
-  const variant = (id, span) => (id === 'cpu' || id === 'gpu') && span === 2 ? id + 'Mini' : id === 'claude' && span === 3 ? 'claudeWide' : id;
-  const slots = [], places = L[screen] || [];
+  const slots = [], places = (L[screen] || []).slice(0, spots.length);
   // виджет, который уже на экране — основным в другом месте или по условию в месте выше, —
   // второй раз не выходит: место берёт следующий по приоритету
   const used = new Set();
   const free = (id, i) => !used.has(id) && !places.some((p, j) => j !== i && p.m === id);
   places.forEach((slot, i) => {
-    const span = GEOMETRY[screen][i] || 2;
-    const ts = Array.isArray(slot.t) ? slot.t : slot.t ? [slot.t] : [];
+    const {k: kind, c: span, r: rows, split} = spots[i];
+    const ts = kind === 'F' && !split ? [] : Array.isArray(slot.t) ? slot.t : slot.t ? [slot.t] : [];
     const t = ts.find(id => active[id] && free(id, i)) || (PREVIEW && P.force ? ts.find(id => free(id, i)) : null);
     if (t) used.add(t);
-    if (t && span === 6){
-      slots.push({id: variant(slot.m, 4), span: 4, index: i, narrow: true});
-      slots.push({id: variant(t, 2), span: 2, index: i, trigger: true});
+    if (t && kind === 'F'){
+      slots.push({id: variant(slot.m, 'F'), kind, span: span - 2, rows, index: i, narrow: true});
+      slots.push({id: variant(t, 'S'), kind: 'S', span: 2, rows, index: i, trigger: true});
     } else {
-      slots.push({id: variant(t || slot.m, span), span, index: i, trigger: !!t});
+      // игра в большом месте — суженный вариант очень большой
+      slots.push({id: variant(t || slot.m, kind), kind, span, rows, index: i, trigger: !!t, narrow: (t || slot.m) === 'fps' && kind === 'W'});
     }
   });
-  return {screen, slots, sel: PREVIEW ? P.sel : -1, W};
+  return {screen, header: G.header, slots, sel: PREVIEW ? P.sel : -1, W};
 }
 
 // цвет виджета — переменная на :root, на неё ссылаются метка, кольцо, полосы и график его карточки
-const COLOR_VARS = {cpu: '--cpu', gpu: '--gpu', mem: '--mem', disks: '--ssd', claude: '--ai', net: '--net', player: '--player', fps: '--fps'};
+const COLOR_VARS = {cpu: '--cpu', gpu: '--gpu', mem: '--mem', disks: '--ssd', claude: '--ai', net: '--net', player: '--player', fps: '--fps', procs: '--procs'};
 function applyColors(){
   for (const id in COLOR_VARS)
     if (W[id] && W[id].color) document.documentElement.style.setProperty(COLOR_VARS[id], W[id].color);
@@ -789,7 +1145,7 @@ function applyColors(){
 /// температура и модель у CPU и GPU, график игры, его вид (линия или столбики), верх его шкалы
 /// и подпись времени под ним, подписи шкалы графика — у CPU и GPU отдельно для большой и
 /// компактной карточки.
-function applyOptions(el, id, span){
+function applyOptions(el, id, kind){
   const base = id.replace('Mini', ''), o = W[base];
   if (!o) return;
   el.querySelectorAll(`[data-gauge="${base}.temp"]`).forEach(g => g.dataset.warn = o.warn);
@@ -797,7 +1153,7 @@ function applyOptions(el, id, span){
   if (o.axis != null){
     const plot = el.querySelector('.plot[data-chart]');
     if (plot){
-      if (span === 2 ? o.axisMini : o.axis) delete plot.dataset.noy;
+      if (kind === 'S' ? o.axisMini : o.axis) delete plot.dataset.noy;
       else plot.dataset.noy = '';
     }
   }
@@ -824,7 +1180,15 @@ function applyOptions(el, id, span){
     plot.dataset.min = 0; plot.dataset.max = 100; plot.dataset.grid = '0,50,100'; plot.dataset.unit = '%';
   }
 
-  if (id === 'fps'){
+  // большая память: занятая память, видеопамять или их температура
+  if (id === 'mem'){
+    const charts = {ram: ['ram.pct', 0, 100, '%'], vram: ['vram.pct', 0, 100, '%'], ramtemp: ['ram.temp', 20, 90, '°'], vramtemp: ['vram.temp', 20, 100, '°']};
+    const [key, min, max, unit] = charts[o.chart] || charts.ram;
+    Object.assign(el.querySelector('.plot').dataset, {chart: key, min, max, grid: `${min},${max}`, unit});
+    el.querySelector('.plot').style.setProperty('--c', key.startsWith('vram') ? 'var(--gpu)' : 'var(--mem)');
+  }
+
+  if (base === 'fps'){
     const plot = el.querySelector('[data-chart="ft"]');
     if (o.chart === 'fps'){
       // FPS: точка в секунду за 5 минут, по 3 в одну, линия плавная
@@ -845,25 +1209,98 @@ function applyOptions(el, id, span){
       plot.dataset.grid = 'auto';
     }
     // подпись времени под графиком («−30 s» … «now») и вид графика
-    if (o.xaxis === false){ plot.dataset.xl = ''; delete plot.dataset.xlk; }
+    // в малой карточке график лежит фоном, без подписей
+    if (o.xaxis === false || id === 'fpsMini'){ plot.dataset.xl = ''; delete plot.dataset.xlk; }
+    if (id === 'fpsMini') plot.dataset.noy = '';
     if (o.bars) plot.dataset.bars = '';
   }
 }
 
+/// На высокой полосе 1:4 у большой карточки под показателями много места: CPU и GPU рисуют и
+/// загрузку, и температуру, игра — и время кадра, и FPS. Выбранный в настройках график идёт
+/// первым, у каждого подпись сверху.
+/// Приём и отдача сети по отдельности, каждый со своим масштабом и подписью: в высоком месте
+/// (большой экран) вместо общего графика, где малую отдачу не видно за приёмом.
+function splitNet(el){
+  const plot = el.querySelector('.plot[data-chart]');
+  if (!plot) return;
+  [['net.down', '--net', 'download'], ['net.up', '--t2', 'upload']].forEach(([key, color, cap]) => {
+    const part = plot.cloneNode(false);
+    part.classList.add('netPart');
+    Object.assign(part.dataset, {chart: key, colors: color});
+    part.style.setProperty('--c', `var(${color})`);
+    const c = document.createElement('div');
+    c.className = 'pcap netPart';
+    c.textContent = tr(cap);
+    el.append(c, part);
+  });
+}
+
+function dualCharts(el, id){
+  const plot = el.querySelector('.plot[data-chart]');
+  if (!plot) return;
+  const second = plot.cloneNode(false), d = second.dataset;
+  second.classList.add('plot2');
+  let caps;
+  if (id === 'fps'){
+    const ft = plot.dataset.chart === 'ft';
+    caps = ft ? ['frametime', 'fps'] : ['fps', 'frametime'];
+    if (ft){
+      Object.assign(d, {chart: 'fpsh', unit: '', smooth: 3, floor: 30, max: 'auto', grid: 'auto'});
+      if (d.xlk) d.xlk = 'ago5m';
+    } else {
+      Object.assign(d, {chart: 'ft', unit: 'ms', floor: 10});
+      if (d.xlk) d.xlk = 'ago30s';
+      delete d.smooth;
+    }
+  } else {
+    const load = plot.dataset.chart.endsWith('.load');
+    caps = load ? ['load', 'temp'] : ['temp', 'load'];
+    if (load) Object.assign(d, {chart: id + '.temp', min: 30, max: 100, grid: '30,100', unit: '°'});
+    else Object.assign(d, {chart: id + '.load', min: 0, max: 100, grid: '0,100', unit: '%'});
+  }
+  plot.after(second);
+  [plot, second].forEach((p, i) => {
+    const cap = document.createElement('div');
+    cap.className = 'pcap';
+    cap.textContent = tr(caps[i]);
+    p.before(cap);
+  });
+  el.classList.add('dual');
+}
+
 function layout(){
-  const p = plan(), key = JSON.stringify(p);
+  fit();
+  const p = plan(), key = JSON.stringify(p) + (PREVIEW && P.nums ? '#' : '');
   if (key === shown) return;
   shown = key;
   grid.innerHTML = '';
+  const numbered = new Set();
   p.slots.forEach(slot => {
     const i = slot.index;
     const tpl = document.querySelector(`#pool [data-w="${slot.id}"]`);
     const el = tpl ? tpl.cloneNode(true) : document.createElement('section');
     if (!tpl) el.className = 'card';
     el.style.gridColumn = `span ${slot.span}`;
+    if (slot.rows > 1) el.style.gridRow = `span ${slot.rows}`;
     el.dataset.slot = i;
+    el.classList.add('k-' + slot.kind);
     if (slot.narrow) el.classList.add('narrow');
-    applyOptions(el, slot.id, slot.span);
+    // очень большая карточка Claude: десять сессий, имена без переноса
+    if (slot.id === 'claudeWide' && slot.kind === 'F') el.querySelectorAll('.sessions').forEach(s => { s.dataset.rows = 10; delete s.dataset.wrap; });
+    applyOptions(el, slot.id, slot.kind);
+    // на полосе 1:4 у больших CPU, GPU и игры оба графика всегда; у суженной игры — только
+    // в высоком месте (большой экран), там их включает @container
+    const base = slot.id.replace('Mini', '');
+    if (G.header === 'stack' && slot.kind !== 'S' && ['cpu', 'gpu', 'fps'].includes(base)) dualCharts(el, base);
+    // у суженной игры и малых CPU и GPU второй график включается только в высоком месте
+    // (большой экран), это делает @container
+    else if ((slot.id === 'fps' && slot.narrow) || (slot.kind === 'S' && (base === 'cpu' || base === 'gpu'))){ dualCharts(el, base); el.classList.add('dualOpt'); }
+    if (base === 'net') splitNet(el);
+    // малая память: график внизу до краёв, как у малых CPU и GPU, — тоже только в высоком месте
+    if (base === 'mem' && slot.kind === 'S') el.querySelector('.plot').dataset.bleed = '';
+    // номер места на холсте, один на место, даже когда в нём две карточки
+    if (PREVIEW && P.nums && !numbered.has(i)){ numbered.add(i); el.insertAdjacentHTML('beforeend', `<div class="pnum">${i + 1}</div>`); }
     // подсказка блока показателя — по его значению, чтобы она была и над единицей или подписью
     if (PREVIEW) el.querySelectorAll('.v, .stats > div').forEach(b => {
       const v = b.querySelector('[data-v]');
@@ -940,7 +1377,7 @@ function requestEq(){
 /// Кадр эквалайзера: полосы снизу карточки плеера, полупрозрачные, цвета обложки.
 function drawEq(levels){
   eqLevels = levels;
-  const k = Math.min(innerWidth / 1920, innerHeight / 1080) * devicePixelRatio;
+  const k = SCALE * devicePixelRatio;
   const color = (S.media && S.media.color) || getComputedStyle(document.documentElement).getPropertyValue('--player').trim();
   grid.querySelectorAll('.card[data-w="player"] canvas.eq').forEach(cv => {
     const w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k);
@@ -993,7 +1430,21 @@ function fitHeader(){
   if (key === headerFor) return;
   headerFor = key;
   put(el, full);
+  wxD.classList.remove('two');
   if (top.scrollWidth > top.clientWidth || wxD.scrollWidth > wxD.clientWidth) put(el, date('short'));
+  // если от описания погоды видно меньше пяти знаков, оно идёт мельче в две строки;
+  // описание короче пяти знаков и так помещается целиком; место под многоточие считается: без
+  // него при ширине на пять знаков видно только три и «…»
+  const text = wxD.textContent;
+  if (text.length >= 5 && wxD.scrollWidth > wxD.clientWidth && wxD.clientWidth < textWidth(wxD, text.slice(0, 5) + '…')) wxD.classList.add('two');
+}
+
+/// Ширина строки шрифтом элемента, в px сцены.
+function textWidth(el, text){
+  const ctx = (textWidth.ctx ||= document.createElement('canvas').getContext('2d'));
+  const st = getComputedStyle(el);
+  ctx.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
+  return ctx.measureText(text).width;
 }
 
 function onMessage(m){
@@ -1002,6 +1453,7 @@ function onMessage(m){
   if (m.hist){ H = m.hist; return; }
   if (m.s) S = m.s;
   if (m.L) L = m.L;
+  if (m.G) G = m.G;
   if (m.P) P = m.P;
   if (m.W){ W = m.W; applyColors(); }
   if (m.FX){ FX = m.FX; document.body.classList.toggle('fx-glow', !!FX.glow); }
@@ -1014,11 +1466,26 @@ function onMessage(m){
   requestEq();
 }
 
+/// Сцена во всё окно: масштаб такой, чтобы опорная сцена сетки текущего экрана вписалась в
+/// окно, и ещё множитель из настроек. Сцена берёт размер окна в своих пикселях, лишнее место по
+/// одной из сторон уходит рядам или колонкам сетки, полей нет. Пересчёт — только когда
+/// изменились окно, сетка или масштаб.
 function fit(){
-  const k = Math.min(innerWidth / 1920, innerHeight / 1080);
-  document.getElementById('stage').style.transform = `translate(${(innerWidth - 1920 * k) / 2}px,${(innerHeight - 1080 * k) / 2}px) scale(${k})`;
+  const g = G.screens[screenNow()] || G.screens.main;
+  const key = [innerWidth, innerHeight, G.zoom, G.header, g.w, g.h, g.cols, g.rows].join('|');
+  if (key === fitFor) return;
+  fitFor = key;
+  const stage = document.getElementById('stage');
+  SCALE = Math.min(innerWidth / g.w, innerHeight / g.h) * Math.min(200, Math.max(25, G.zoom || 100)) / 100;
+  stage.style.width = innerWidth / SCALE + 'px';
+  stage.style.height = innerHeight / SCALE + 'px';
+  stage.style.transform = `scale(${SCALE})`;
+  document.body.dataset.header = G.header || 'top';
+  grid.style.gridTemplateColumns = `repeat(${g.cols},minmax(0,1fr))`;
+  grid.style.gridTemplateRows = `repeat(${g.rows},minmax(0,1fr))`;
+  headerFor = '';
 }
-addEventListener('resize', () => { fit(); renderCards(); renderSpot(); drawEq(eqLevels); });
+addEventListener('resize', () => { layout(); renderHeader(); renderCards(); renderSpot(); drawEq(eqLevels); });
 
 document.body.classList.add('fx-glow');
 fit();

@@ -14,7 +14,7 @@ public sealed class WidgetStyle
 
     /// <summary>
     /// What the chart shows: "load" or "temp" in the CPU and GPU cards, "ft" (frame time) or
-    /// "fps" in the game card.
+    /// "fps" in the game card, one of <see cref="WidgetOptions.MemCharts"/> in the large memory card.
     /// </summary>
     public string Chart { get; set; } = "";
 
@@ -62,6 +62,9 @@ public sealed class WidgetStyle
 
     /// <summary>Game: the chart drawn as "bars" instead of a line; empty is the line.</summary>
     public string ChartStyle { get; set; } = "";
+
+    /// <summary>Process top: what the small and large cards sort by, "mem" or the processor (empty).</summary>
+    public string Sort { get; set; } = "";
 }
 
 /// <summary>Defaults of the widget settings and the colours to choose from.</summary>
@@ -82,15 +85,21 @@ public static class WidgetOptions
     static readonly Dictionary<string, string> DefaultColors = new()
     {
         ["cpu"] = "#3987e5", ["gpu"] = "#0ca30c", ["mem"] = "#9085e9", ["disks"] = "#c98500",
-        ["claude"] = "#d95926", ["net"] = "#199e70", ["player"] = "#f0efec", ["fps"] = "#c3c2b7",
+        ["claude"] = "#d95926", ["net"] = "#199e70", ["player"] = "#f0efec", ["fps"] = "#c3c2b7", ["procs"] = "#d55181",
     };
 
     public static string Color(Config c, string id) =>
         Get(c, id).Color is { Length: 7 } color ? color : DefaultColors.GetValueOrDefault(id, "#c3c2b7");
 
-    public static string Chart(Config c, string id) => id == "fps"
-        ? (Get(c, id).Chart == "fps" ? "fps" : "ft")
-        : (Get(c, id).Chart == "temp" ? "temp" : "load");
+    /// <summary>Charts of the large memory card: used RAM, used video memory, mean module temperature, video memory temperature.</summary>
+    public static readonly string[] MemCharts = { "ram", "vram", "ramtemp", "vramtemp" };
+
+    public static string Chart(Config c, string id) => id switch
+    {
+        "fps" => Get(c, id).Chart == "fps" ? "fps" : "ft",
+        "mem" => MemCharts.Contains(Get(c, id).Chart) ? Get(c, id).Chart : "ram",
+        _ => Get(c, id).Chart == "temp" ? "temp" : "load"
+    };
 
     public static string ChartMini(Config c, string id) => Get(c, id).ChartMini == "load" ? "load" : "temp";
 
@@ -118,6 +127,8 @@ public static class WidgetOptions
     public static bool TimeAxis(Config c) => Get(c, "fps").TimeAxis ?? true;
 
     public static bool Bars(Config c) => Get(c, "fps").ChartStyle == "bars";
+
+    public static string Sort(Config c) => Get(c, "procs").Sort == "mem" ? "mem" : "cpu";
 
     public static bool Axis(Config c, string id, bool mini) =>
         (mini ? Get(c, id).AxisMini : Get(c, id).Axis) ?? id == "fps";
@@ -150,6 +161,7 @@ public static class WidgetOptions
         axisMini = HasAxis(id) ? Axis(c, id, true) : (bool?)null,
         xaxis = id != "fps" || TimeAxis(c),
         bars = id == "fps" && Bars(c),
+        sort = id == "procs" ? Sort(c) : null,
         // верх шкалы игры: 0 — по данным
         max = id != "fps" || DynamicScale(c) ? 0 : Chart(c, id) == "fps" ? FpsMax(c) : FrameMax(c)
     });

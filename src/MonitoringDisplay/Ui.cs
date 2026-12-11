@@ -522,6 +522,40 @@ public static class Ui
         return t;
     }
 
+    /// <summary>
+    /// The donate button drawn like the README badge (shields.io "for-the-badge": grey label,
+    /// Tribute in its blue), so the same thing looks the same on GitHub and in the window.
+    /// </summary>
+    public static UIElement Badge(string label, string value, string url)
+    {
+        static Border Part(string text, string color, CornerRadius corners) => new()
+        {
+            Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)),
+            CornerRadius = corners,
+            Padding = new Thickness(10, 5, 10, 5),
+            Child = new TextBlock
+            {
+                Text = text.ToUpperInvariant(),
+                Foreground = Brushes.White,
+                FontSize = 11,
+                FontWeight = FontWeights.SemiBold
+            }
+        };
+
+        var badge = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 8, 0, 4),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            ToolTip = url
+        };
+        badge.Children.Add(Part(label, "#555555", new CornerRadius(4, 0, 0, 4)));
+        badge.Children.Add(Part(value, "#26A5E4", new CornerRadius(0, 4, 4, 0)));
+        badge.MouseLeftButtonUp += (_, _) => Open(url);
+        return badge;
+    }
+
     static void Open(string url)
     {
         try

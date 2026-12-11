@@ -9,10 +9,10 @@ namespace MonitoringDisplay;
 /// The panel on its screen: a borderless window with the page in it. It never takes activation,
 /// so clicking the panel does not pull the keyboard out of a game.
 ///
-/// Full screen it covers the chosen screen and stays above the taskbar. Otherwise it is a 16:9
-/// window on that screen, as wide as the scale share of the screen, at an offset from the
-/// screen's corner that the user sets by dragging; the page fits the 1920×1080 scene into
-/// whatever size the window has.
+/// Full screen it covers the chosen screen and stays above the taskbar. Otherwise it is a
+/// window of the layout's aspect on that screen, its long side the scale share of the screen's
+/// side, at an offset from the screen's corner that the user sets by dragging; the page fits
+/// the scene into whatever size the window has.
 /// </summary>
 public sealed class PanelWindow : Window
 {
@@ -25,6 +25,14 @@ public sealed class PanelWindow : Window
     bool _inMove;
 
     readonly string? _panelDir;
+    readonly (int W, int H)? _size;   // песочница: панель другой формы без такого экрана
+    readonly Func<double> _aspect;      // пропорции раскладки для панели в окне
+
+    /// <summary>Width to height of the panel as last placed; null while it is not on a screen.</summary>
+    public double? Ratio { get; private set; }
+
+    /// <summary>The panel got its size and place; the canvas follows its proportions.</summary>
+    public event Action? Placed;
 
     public PanelView View { get; private set; }
 
@@ -41,9 +49,11 @@ public sealed class PanelWindow : Window
     /// <summary>The user dragged the window: its new offset from the corner of the chosen screen, in pixels.</summary>
     public event Action<int, int>? Moved;
 
-    public PanelWindow(Config config, bool sandbox, string? panelDir)
+    public PanelWindow(Config config, bool sandbox, string? panelDir, (int W, int H)? size, Func<double> aspect)
     {
         _config = config;
+        _size = size;
+        _aspect = aspect;
         _sandbox = sandbox;
         _panelDir = panelDir;
 
@@ -91,6 +101,8 @@ public sealed class PanelWindow : Window
         if (screen == null)
         {
             Hide();
+            Ratio = null;
+            Placed?.Invoke();
             return;
         }
         if (!IsVisible) Show();
@@ -105,17 +117,23 @@ public sealed class PanelWindow : Window
         int x = s.Left, y = s.Top, w = s.Width, h = s.Height;
         bool top = true;
 
-        if (!_config.PanelFullscreen)
+        if (_size is { } size) { w = size.W; h = size.H; }
+        else if (!_config.PanelFullscreen)
         {
-            w = (int)Math.Round(s.Width * Math.Clamp(_config.PanelScale, 10, 100) / 100);
-            h = (int)Math.Round(w * 9.0 / 16);
-            if (h > s.Height) { h = s.Height; w = (int)Math.Round(h * 16.0 / 9); }
+            // горизонтальная раскладка — доля ширины экрана, вертикальная — доля высоты
+            double ratio = _aspect(), share = Math.Clamp(_config.PanelScale, 10, 100) / 100;
+            if (ratio >= 1) { w = (int)Math.Round(s.Width * share); h = (int)Math.Round(w / ratio); }
+            else { h = (int)Math.Round(s.Height * share); w = (int)Math.Round(h * ratio); }
+            if (h > s.Height) { h = s.Height; w = (int)Math.Round(h * ratio); }
+            if (w > s.Width) { w = s.Width; h = (int)Math.Round(w / ratio); }
             x = s.Left + (_config.PanelX ?? (s.Width - w) / 2);
             y = s.Top + (_config.PanelY ?? (s.Height - h) / 2);
             top = _config.PanelTopmost;
         }
 
         Native.SetWindowPos(_hwnd, top ? Native.HWND_TOPMOST : Native.HWND_NOTOPMOST, x, y, w, h, Native.SWP_NOACTIVATE);
+        Ratio = h > 0 ? (double)w / h : null;
+        Placed?.Invoke();
     }
 
     /// <summary>Raises the fullscreen panel over a taskbar that came up above it; called every second.</summary>
