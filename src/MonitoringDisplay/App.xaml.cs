@@ -13,7 +13,8 @@ namespace MonitoringDisplay;
 /// <c>--sandbox &lt;folder&gt;</c> settings and journal in that folder, own mutex, hidden window and
 /// panel.png written every 5 s, so a test run disturbs neither the working copy nor the screen;
 /// <c>--exit-after &lt;s&gt;</c> ends a sandbox run; <c>--panel-dir &lt;folder&gt;</c> reads the page from
-/// disk; <c>--fake-game</c> feeds made-up game data to check the game layout; <c>--page &lt;n&gt;</c>
+/// disk; <c>--fake-game</c> feeds made-up game data to check the game layout; <c>--fake-batteries</c> puts made-up
+/// charge levels in the header; <c>--page &lt;n&gt;</c>
 /// opens the settings window on that section; <c>--place &lt;screen&gt;:&lt;n&gt;</c> opens the layout page
 /// on that screen with that place selected; <c>--kill-browser &lt;s&gt;</c> kills the WebView2 browser
 /// process after that many seconds, to check that the page comes back.
@@ -64,7 +65,8 @@ public partial class App : Application
             Arg(e.Args, "--panel-dir") is string dir ? Path.GetFullPath(dir) : null,
             int.TryParse(Arg(e.Args, "--exit-after"), out int s) ? s : 0,
             e.Args.Contains("--fake-game"),
-            int.TryParse(Arg(e.Args, "--kill-browser"), out int kill) ? kill : 0);
+            int.TryParse(Arg(e.Args, "--kill-browser"), out int kill) ? kill : 0,
+            e.Args.Contains("--fake-batteries"));
 
         if (Arg(e.Args, "--place")?.Split(':') is [var placeScreen, var placeIndex] && int.TryParse(placeIndex, out int placeAt))
             MonitoringDisplay.MainWindow.StartPlace = (placeScreen, placeAt);

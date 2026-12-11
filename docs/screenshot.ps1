@@ -1,6 +1,7 @@
 # Снимки для README: окно настроек с холстом, панель основного экрана и панель во время игры.
 # Каждый снимок — проба в песочнице во временной папке, рабочие настройки не трогаются.
 # В раскладке нет плеера и Claude: на снимке оказались бы свой трек и имена своих сессий.
+# Заряд в шапке выдуманный (--fake-batteries), чтобы снимок не зависел от подключённых устройств.
 # Графики CPU и GPU идут за 10 минут, поэтому основной экран снимается после нескольких минут
 # работы. Перед запуском: dotnet build MonitoringDisplay.sln -c Release
 
@@ -32,9 +33,9 @@ function Invoke-Run([string]$Name, [int]$For, [string[]]$Extra) {
     return $dir
 }
 
-$main = Invoke-Run "main" $Seconds @("--page", "0", "--place", "main:0")
+$main = Invoke-Run "main" $Seconds @("--page", "0", "--place", "main:0", "--fake-batteries")
 Copy-Item (Join-Path $main "settings.png") (Join-Path $PSScriptRoot "settings.png")
 Copy-Item (Join-Path $main "panel.png") (Join-Path $PSScriptRoot "panel.png")
 
-$game = Invoke-Run "game" 45 @("--fake-game")
+$game = Invoke-Run "game" 45 @("--fake-game", "--fake-batteries")
 Copy-Item (Join-Path $game "panel.png") (Join-Path $PSScriptRoot "panel-game.png")

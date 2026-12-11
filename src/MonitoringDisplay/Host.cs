@@ -13,7 +13,7 @@ using MonitoringDisplay.Text;
 namespace MonitoringDisplay;
 
 /// <summary>Options from the command line.</summary>
-public sealed record RunOptions(bool Sandbox, string? PanelDir, int ExitAfterSeconds, bool FakeGame, int KillBrowserAfterSeconds = 0);
+public sealed record RunOptions(bool Sandbox, string? PanelDir, int ExitAfterSeconds, bool FakeGame, int KillBrowserAfterSeconds = 0, bool FakeBatteries = false);
 
 /// <summary>
 /// Collects the sources once a second and hands the page one message with everything on it.
@@ -601,6 +601,8 @@ public sealed class Host : IDisposable
         if (Shown(_config.BatteryMouse, mouse, _mouseSeen)) bats.Add(new { k = "mouse", p = mouse?.Percent, c = mouse?.Charging == true });
         foreach (var d in _devices.Devices)
             if (d.Connected && !_config.HiddenBatteries.Contains(d.Id)) bats.Add(new { k = d.Kind, p = (int?)d.Percent, c = d.Charging });
+        if (_options.FakeBatteries)
+            bats = [new { k = "headset", p = (int?)64, c = false }, new { k = "mouse", p = (int?)12, c = false }, new { k = "gamepad", p = (int?)85, c = true }];
         s["bats"] = bats;
         s["batLow"] = Math.Clamp(_config.BatteryLow, 5, 50);
 
