@@ -34,12 +34,12 @@ public sealed partial class MainWindow : Window
 
     const int LayoutSection = 0;
     const int PanelSection = 1;
-    const int HeaderSection = 10;
-    // раздел на каждый виджет панели, между общими «Раскладка», «Панель», «Шапка» и «Общее»
+    const int BatterySection = 11;
+    // раздел на каждый виджет панели, между общими «Раскладка», «Панель», «Погода», «Заряд» и «Общее»
     static readonly string[] Sections =
-        { "nav.layout", "nav.panel", "nav.cpu", "nav.gpu", "nav.game", "nav.mem", "nav.disks", "nav.net", "nav.player", "nav.claude", "nav.header", "nav.general" };
+        { "nav.layout", "nav.panel", "nav.cpu", "nav.gpu", "nav.game", "nav.mem", "nav.disks", "nav.net", "nav.player", "nav.claude", "nav.weather", "nav.bats", "nav.general" };
     static readonly string[] Glyphs =
-        { "", "", "", "", "", "", "", "", "", "", "", "" };
+        { "", "", "", "", "", "", "", "", "", "", "", "", "" };
 
     readonly Config _settings;
     Config _saved;
@@ -460,7 +460,8 @@ public sealed partial class MainWindow : Window
             7 => NetPage(),
             8 => PlayerPage(),
             9 => ClaudePage(),
-            10 => HeaderPage(),
+            10 => WeatherPage(),
+            11 => BatteryPage(),
             _ => GeneralPage()
         };
         RefreshState();
@@ -795,7 +796,7 @@ public sealed partial class MainWindow : Window
         }
         if (_stateHeadset != null) _stateHeadset.Text = BatteryText(_host.HeadsetBattery);
         if (_stateMouse != null) _stateMouse.Text = BatteryText(_host.MouseBattery);
-        if (_deviceSet != null && _page == HeaderSection)
+        if (_deviceSet != null && _page == BatterySection)
         {
             var devices = _host.DeviceBatteries;
             if (string.Join("|", devices.Select(d => d.Id)) != _deviceSet) { ShowPage(_page); return; }   // устройство появилось или пропало
@@ -1090,9 +1091,55 @@ public sealed partial class MainWindow : Window
 
         _stateGame = Ui.Value();
         items.Add(Ui.Readout(T("game.now"), _stateGame, T("game.now.note")));
-        var page = Scroll(Stack(Warning("fps"), Card(items.ToArray())));
+        var page = Scroll(Stack(Warning("fps"), Card(items.ToArray()), GameAppsCard()));
         RefreshState();
         return page;
+    }
+
+    /// <summary>Programs that count as games in a window: each with a button to remove it, and adding from the windows open now.</summary>
+    UIElement GameAppsCard()
+    {
+        var items = new List<UIElement> { Ui.Header(T("game.apps"), T("game.apps.note")) };
+        if (_settings.GameApps.Count == 0) items.Add(Ui.Note(T("game.apps.empty")));
+        foreach (var app in _settings.GameApps)
+        {
+            var entry = app;
+            var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+            var drop = Ui.Btn("✕", () =>
+            {
+                _settings.GameApps.Remove(entry);
+                Touch();
+                ShowPage(_page);
+            });
+            drop.Padding = new Thickness(8, 2, 8, 2);
+            drop.Margin = new Thickness(8, 0, 0, 0);
+            drop.ToolTip = T("game.apps.forget");
+            DockPanel.SetDock(drop, Dock.Right);
+            row.Children.Add(drop);
+            // путь подсказкой на имени, а не значком вопроса: у длинного списка значки слились бы в частокол
+            row.Children.Add(new TextBlock
+            {
+                Text = entry.Name,
+                ToolTip = entry.Path,
+                Foreground = Ui.Fg,
+                FontSize = Ui.TextSize,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            items.Add(row);
+        }
+        items.Add(Ui.Row(Ui.Btn(T("game.apps.add"), AddGameApp)));
+        return Card(items.ToArray());
+    }
+
+    void AddGameApp()
+    {
+        var dialog = new GamePickerDialog(GameApps.Running(), this);
+        if (dialog.ShowDialog() != true || dialog.Result is not { } chosen) return;
+        if (!_settings.GameApps.Any(a => string.Equals(a.Path, chosen.Path, StringComparison.OrdinalIgnoreCase)))
+            _settings.GameApps.Add(chosen);
+        Touch();
+        ShowPage(_page);
     }
 
     UIElement NetPage() => Scroll(Stack(Warning("net"), Card(
@@ -1176,28 +1223,34 @@ public sealed partial class MainWindow : Window
         return page;
     }
 
-    // ---- раздел «Шапка» ---------------------------------------------------
+    // ---- разделы «Погода» и «Заряд» -----------------------------------------
 
-    /// <summary>The panel's header: the weather and the charge of the headset and the mouse.</summary>
-    UIElement HeaderPage()
+    /// <summary>The weather in the panel's header.</summary>
+    UIElement WeatherPage()
     {
         _weatherNow = Ui.Value(_host.WeatherStatus);
+        var page = Scroll(Stack(Card(
+            Ui.Header(T("nav.weather")),
+            Ui.Text(T("weather.city"), _settings.WeatherCity, v =>
+            {
+                if (_rebuildingUi) return;
+                _settings.WeatherCity = v.Trim();
+                // запрос уходит, когда ввод остановился, а не на каждую букву
+                _weatherDelay.Stop();
+                _weatherDelay.Start();
+                Touch();
+            }, T("weather.city.note")),
+            Ui.Readout(T("weather.now"), _weatherNow))));
+        RefreshState();
+        return page;
+    }
+
+    /// <summary>The charge in the panel's header: where it comes from and when it counts as low.</summary>
+    UIElement BatteryPage()
+    {
         _stateHeadset = Ui.Value();
         _stateMouse = Ui.Value();
-        var page = Scroll(Stack(
-            Card(
-                Ui.Header(T("weather.header")),
-                Ui.Text(T("weather.city"), _settings.WeatherCity, v =>
-                {
-                    if (_rebuildingUi) return;
-                    _settings.WeatherCity = v.Trim();
-                    // запрос уходит, когда ввод остановился, а не на каждую букву
-                    _weatherDelay.Stop();
-                    _weatherDelay.Start();
-                    Touch();
-                }, T("weather.city.note")),
-                Ui.Readout(T("weather.now"), _weatherNow)),
-            BatteryCard()));
+        var page = Scroll(Stack(BatteryCard()));
         RefreshState();
         return page;
     }
@@ -1218,7 +1271,14 @@ public sealed partial class MainWindow : Window
 
         var items = new List<UIElement>
         {
-            Ui.Header(T("bats.header")),
+            Ui.Header(T("nav.bats")),
+            Ui.Slider(T("bats.low"), Math.Clamp(_settings.BatteryLow, 5, 50), 5, 50, 5, v =>
+            {
+                if (_rebuildingUi) return;
+                _settings.BatteryLow = (int)v;
+                WidgetEdited();
+            }, " %", T("bats.low.note")),
+            Ui.Header(T("bats.sources")),
             CheckWithValue(T("bats.headset"), _settings.BatteryHeadset, v =>
             {
                 if (_rebuildingUi) return;

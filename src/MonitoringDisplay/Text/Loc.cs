@@ -25,7 +25,7 @@ public static class Loc
     /// old file would hide a reworded string; a mismatched version rewrites the two built-in
     /// files, added languages are left alone.
     /// </summary>
-    const string Version = "3";
+    const string Version = "4";
 
     const string VersionKey = "_version";
     const string NameKey = "_name";
@@ -224,7 +224,8 @@ public static class Loc
         ("nav.net", "Сеть", "Network"),
         ("nav.player", "Плеер", "Player"),
         ("nav.claude", "Claude", "Claude"),
-        ("nav.header", "Шапка", "Header"),
+        ("nav.weather", "Погода", "Weather"),
+        ("nav.bats", "Заряд", "Batteries"),
         ("nav.general", "Общее", "General"),
 
         ("title.show", "Показать", "Show"),
@@ -372,8 +373,17 @@ public static class Loc
         ("game.timeaxis.note", "Подписи начала и конца отрезка времени по краям под графиком, например «−30 s» и «now». Без них график выше.",
                                "The start and end of the time span at the ends under the chart, such as “−30 s” and “now”. Without them the chart is taller."),
         ("game.now", "Сейчас", "Now"),
-        ("game.now.note", "Игрой считается программа на переднем плане, окно которой закрывает весь экран и для которой RivaTuner Statistics Server считает кадры.",
-                          "A game is the program in the foreground whose window covers the whole screen and whose frames RivaTuner Statistics Server counts."),
+        ("game.apps", "Игры в окне", "Games in a window"),
+        ("game.apps.note", "Программа из списка считается игрой, даже если её окно не закрывает экран: например, игра 16:9 на ультрашироком мониторе. Кадры для неё всё равно должен считать RivaTuner Statistics Server.",
+                           "A program on the list counts as a game even when its window does not cover the screen, for example a 16:9 game on an ultrawide monitor. RivaTuner Statistics Server still has to count its frames."),
+        ("game.apps.empty", "Список пуст.", "The list is empty."),
+        ("game.apps.add", "Добавить из активных", "Add from running"),
+        ("game.apps.add.note", "Программы, у которых сейчас открыто окно. Двойной щелчок или «Добавить» вносит выбранную в список.",
+                               "Programs with a window open right now. A double click or Add puts the chosen one on the list."),
+        ("game.apps.pick", "Добавить", "Add"),
+        ("game.apps.forget", "Убрать из списка", "Remove from the list"),
+        ("game.now.note", "Игрой считается программа на переднем плане, для которой RivaTuner Statistics Server считает кадры, если её окно закрывает весь экран или она есть в списке выше.",
+                          "A game is the program in the foreground whose frames RivaTuner Statistics Server counts, when its window covers the whole screen or it is on the list above."),
         ("game.none", "нет", "none"),
 
         ("mem.note", "Цвет полосы ОЗУ и метки карточки. Полоса видеопамяти берёт цвет GPU.",
@@ -481,7 +491,6 @@ public static class Loc
         ("claude.limits.value", "5 часов {0} %, неделя {1} %", "5 hours {0} %, week {1} %"),
         ("claude.limits.none", "нет файла мода или он устарел", "no file from the mod, or it is out of date"),
 
-        ("weather.header", "Погода", "Weather"),
         ("weather.city", "Город", "City"),
         ("weather.city.note", "Город ищется в справочнике Open-Meteo, подходят названия на английском и на русском. Пустое поле убирает погоду с панели. Погода обновляется раз в 10 минут.",
                               "The city is looked up in the Open-Meteo directory; English and Russian names both work. An empty field removes the weather from the panel. The weather is refreshed every 10 minutes."),
@@ -512,7 +521,10 @@ public static class Loc
         ("weather.storm", "Гроза", "Thunderstorm"),
         ("weather.code", "Код погоды {0}", "Weather code {0}"),
 
-        ("bats.header", "Заряд устройств", "Device batteries"),
+        ("bats.low", "Низкий заряд", "Low charge"),
+        ("bats.low.note", "Ниже этого заряда число в шапке стоит белым на красной плашке.",
+                          "Below this charge the number in the header is white on a red plate."),
+        ("bats.sources", "Откуда заряд", "Where the charge comes from"),
         ("bats.headset", "Наушники из HeadsetSwitch", "Headset from HeadsetSwitch"),
         ("bats.headset.note", "Заряд передаёт HeadsetSwitch с версии 1.2.0, пока он запущен; без данных в шапке прочерк. Без HeadsetSwitch галку стоит снять.", "HeadsetSwitch shares the charge from version 1.2.0 on, while it runs; without data the header shows a dash. Without HeadsetSwitch, untick this."),
         ("bats.mouse", "Мышь из MouseKeep", "Mouse from MouseKeep"),

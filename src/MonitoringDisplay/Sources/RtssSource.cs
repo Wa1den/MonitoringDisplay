@@ -23,8 +23,9 @@ namespace MonitoringDisplay.Sources;
 /// 31 frames in 0.3 s, exactly the slots between the two counts changed.
 ///
 /// RTSS hooks every process that draws through Direct3D or OpenGL, browsers and Qt programs
-/// included, so an entry alone does not make a game. A game is the foreground process when its
-/// window covers the whole screen and RTSS counts frames for it.
+/// included, so an entry alone does not make a game. A game is the foreground process when RTSS
+/// counts frames for it and its window covers the whole screen or its executable is on the list
+/// of games in a window: a 16:9 game on an ultrawide screen leaves bars at the sides (11.12.2026).
 /// </summary>
 public sealed class RtssSource : IDisposable
 {
@@ -54,6 +55,9 @@ public sealed class RtssSource : IDisposable
     double _fps;
     readonly List<double> _buckets = new();      // худший кадр за каждые 0,2 с, мс, ещё не отданные
     DateTime _lastSeen;
+
+    /// <summary>Executables that count as games without covering the screen; replaced whole, read by the polling thread.</summary>
+    public volatile HashSet<string> GamePaths = new(StringComparer.OrdinalIgnoreCase);
 
     public RtssSource()
     {
@@ -164,9 +168,14 @@ public sealed class RtssSource : IDisposable
     {
         var hwnd = Native.GetForegroundWindow();
         Native.GetWindowThreadProcessId(hwnd, out uint pid);
-        bool full = Native.CoversScreen(hwnd);
+        bool game = Native.CoversScreen(hwnd);
+        if (!game && pid != 0)
+        {
+            var listed = GamePaths;
+            game = listed.Count > 0 && listed.Contains(GameApps.PathOf(pid));
+        }
 
-        if (!full || pid == 0 || !Open())
+        if (!game || pid == 0 || !Open())
         {
             _entry = -1;
             return;

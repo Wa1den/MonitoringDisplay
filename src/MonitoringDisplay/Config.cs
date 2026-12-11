@@ -11,6 +11,13 @@ namespace MonitoringDisplay;
 /// There is no settings window yet: the screen is chosen from the tray menu, everything else is
 /// edited in the file. A broken or unknown file gives the defaults instead of a failed start.
 /// </summary>
+/// <summary>A program on the list of games: the path of its executable and a readable name.</summary>
+public sealed class GameApp
+{
+    public string Path { get; set; } = "";
+    public string Name { get; set; } = "";
+}
+
 public sealed class Config
 {
     /// <summary>The folder with config.json and the journal; a sandbox run points it elsewhere.</summary>
@@ -61,6 +68,15 @@ public sealed class Config
 
     /// <summary>Devices whose charge Windows reports but the header does not show, by id (<see cref="Sources.DeviceBatterySource"/>).</summary>
     public List<string> HiddenBatteries { get; set; } = new();
+
+    /// <summary>Charge below which, in percent, the header shows the number on a red plate.</summary>
+    public int BatteryLow { get; set; } = 20;
+
+    /// <summary>
+    /// Programs that count as games even in a window: a game in a 16:9 window on an ultrawide
+    /// screen does not cover it and is not recognised otherwise.
+    /// </summary>
+    public List<GameApp> GameApps { get; set; } = new();
 
     /// <summary>AIDA64 sensor chosen for a card value, e.g. "cpu.fan" → "FCPUOPT"; missing means the default (<see cref="MonitoringDisplay.Sensors"/>).</summary>
     public Dictionary<string, string> SensorIds { get; set; } = new();
@@ -161,6 +177,7 @@ public sealed class Config
                 config.Widgets ??= new();
                 config.HiddenBatteries ??= new();
                 config.SensorIds ??= new();
+                config.GameApps ??= new();
                 return config;
             }
         }
