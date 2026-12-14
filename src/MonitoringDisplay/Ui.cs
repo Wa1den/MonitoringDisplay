@@ -516,7 +516,7 @@ public static class Ui
 
         var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(url));
         StyleLink(link);
-        link.Click += (_, _) => Open(url);
+        link.Click += (_, _) => OpenUrl(url);
         t.Inlines.Add(link);
 
         return t;
@@ -552,11 +552,11 @@ public static class Ui
         };
         badge.Children.Add(Part(label, "#555555", new CornerRadius(4, 0, 0, 4)));
         badge.Children.Add(Part(value, "#26A5E4", new CornerRadius(0, 4, 4, 0)));
-        badge.MouseLeftButtonUp += (_, _) => Open(url);
+        badge.MouseLeftButtonUp += (_, _) => OpenUrl(url);
         return badge;
     }
 
-    static void Open(string url)
+    public static void OpenUrl(string url)
     {
         try
         {
@@ -600,9 +600,9 @@ public static class Ui
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
             {
                 FileName = "explorer.exe",
-                Arguments = System.IO.File.Exists(path)
-                    ? $"/select,\"{path}\""
-                    : $"\"{System.IO.Path.GetDirectoryName(path)}\"",
+                Arguments = System.IO.File.Exists(path) ? $"/select,\"{path}\""
+                          : System.IO.Directory.Exists(path) ? $"\"{path}\""
+                          : $"\"{System.IO.Path.GetDirectoryName(path)}\"",
                 UseShellExecute = true
             });
         }

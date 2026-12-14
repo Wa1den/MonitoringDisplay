@@ -174,6 +174,10 @@ public sealed partial class MainWindow : Window
             if (WindowState == WindowState.Minimized && _settings.MinimizeToTray) Hide();
             if (!_sandbox) ShowInTaskbar = true;
             if (_sandbox) _ = SnapLoop();
+            _host.WindowUp();
+
+            // после панели и без ожидания: медленный ответ GitHub не должен задерживать запуск
+            if (_settings.CheckUpdates || InstallWithoutAsking) _ = AnnounceUpdateAsync();
         };
 
         StateChanged += (_, _) =>
@@ -231,14 +235,18 @@ public sealed partial class MainWindow : Window
         Grid.SetRow(_rail, 1);
         grid.Children.Add(_rail);
 
-        // ---- по центру страница и полоса несохранённого
+        // ---- по центру новая версия, страница и полоса несохранённого
         var page = new Grid { Margin = new Thickness(0, 12, 12, 12) };
+        page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _updateCard = BuildUpdateCard();
+        page.Children.Add(_updateCard);
         _pageHost = new ContentControl();
+        Grid.SetRow(_pageHost, 1);
         page.Children.Add(_pageHost);
         _dirtyBar = BuildDirtyBar();
-        Grid.SetRow(_dirtyBar, 1);
+        Grid.SetRow(_dirtyBar, 2);
         page.Children.Add(_dirtyBar);
         Grid.SetRow(page, 1);
         Grid.SetColumn(page, 1);
@@ -1548,10 +1556,12 @@ public sealed partial class MainWindow : Window
         var about = Card(
             Ui.Header(T("about.header")),
             Ui.Readout(T("about.version"), Ui.Value(Version)),
+            Ui.Check(T("about.updates"), _settings.CheckUpdates,
+                     v => { if (!_rebuildingUi) { _settings.CheckUpdates = v; Touch(); } },
+                     T("about.updates.note")),
             Ui.Caption(T("about.files")),
-            Ui.PathLink(Path.Combine(Config.Folder, "config.json")),
-            Ui.PathLink(Path.Combine(Config.Folder, "MonitoringDisplay.log")),
-            Ui.PathLink(Loc.Directory),
+            // папка переводов лежит в папке настроек, рядом с журналом
+            Ui.PathLink(Config.Folder),
             Ui.Caption(T("about.project")),
             Ui.WebLink("https://github.com/Wa1den/MonitoringDisplay"),
             Ui.Badge(T("about.donate"), "Tribute", "https://web.tribute.tg/d/WaG"));

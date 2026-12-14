@@ -154,6 +154,12 @@ public sealed class Config
     public bool StartMinimized { get; set; }
     public bool MinimizeToTray { get; set; } = true;
 
+    /// <summary>
+    /// Asks GitHub for a newer release at startup. Off by default: it is a request out of the
+    /// machine, which the user turns on, as in Rimlight.
+    /// </summary>
+    public bool CheckUpdates { get; set; }
+
     /// <summary>The material under the settings window: "mica", "micaalt" or "acrylic", as in CaseLight.</summary>
     public string Backdrop { get; set; } = "micaalt";
 

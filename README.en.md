@@ -125,6 +125,8 @@ dotnet publish src/MonitoringDisplay -c Release -r win-x64 --self-contained fals
 
 Settings are stored in `%AppData%\MonitoringDisplay\config.json`.
 
+Since 0.15.0 the program can check for updates itself: the "Check for updates at startup" box in General. A new version is installed from the window by a button, the file is checked against the release checksum, and if the new copy does not start, the previous one comes back.
+
 ---
 
 Design inspired by [PhoneBox](https://github.com/ersinkoc/phonebox).

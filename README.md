@@ -120,6 +120,8 @@ dotnet publish src/MonitoringDisplay -c Release -r win-x64 --self-contained fals
 
 Настройки лежат в `%AppData%\MonitoringDisplay\config.json`.
 
+С 0.15.0 программа может сама проверять обновления: галка «Проверять обновления при запуске» в «Общем». Новая версия ставится из окна по кнопке, файл сверяется с контрольной суммой релиза, а если новая копия не запустилась, возвращается прежняя.
+
 ---
 
 Оформление вдохновлено [PhoneBox](https://github.com/ersinkoc/phonebox).

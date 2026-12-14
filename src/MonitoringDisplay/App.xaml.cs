@@ -19,7 +19,10 @@ namespace MonitoringDisplay;
 /// opens the settings window on that section; <c>--place &lt;screen&gt;:&lt;n&gt;</c> opens the layout page
 /// on that screen with that place selected; <c>--kill-browser &lt;s&gt;</c> kills the WebView2 browser
 /// process after that many seconds, to check that the page comes back; <c>--panel-size &lt;w&gt;x&lt;h&gt;</c>
-/// gives a sandbox panel that size in pixels, to see the other forms of the grid without such a screen.
+/// gives a sandbox panel that size in pixels, to see the other forms of the grid without such a screen;
+/// <c>--after-update &lt;pid&gt;</c> marks the copy an update started, which reports in to that process
+/// once its panel page has loaded. In a sandbox, <c>--update-api &lt;url&gt;</c> asks that address
+/// instead of GitHub and <c>--install-update</c> installs what it finds without the window.
 /// </summary>
 public partial class App : Application
 {
@@ -58,6 +61,7 @@ public partial class App : Application
         _single = new Mutex(true, mutex, out bool first);
         if (!first)
         {
+            Log.Write("запуск", "уже запущена другая копия, эта выходит");
             if (sandbox == null)
                 MessageBox.Show(Text.Loc.T("app.running"), "MonitoringDisplay", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
@@ -85,6 +89,27 @@ public partial class App : Application
                                  int.TryParse(Arg(e.Args, "--page"), out int page) ? page : 0,
                                  RuntimeWatch.HasArg(RuntimeWatch.MinimizedArg));
         _window.ExitRequested += Quit;
+        if (sandbox != null)
+        {
+            if (Arg(e.Args, Updater.ApiArg) is string api) UpdateCheck.Api = api;
+            _window.InstallWithoutAsking = e.Args.Contains(Updater.InstallArg);
+        }
+        _window.HandOff = async minimized =>
+        {
+            // Новая копия считает себя второй, пока мьютекс существует, даже свободный: проверка
+            // смотрит, создан ли он заново. Поэтому он не только отпускается, но и закрывается.
+            _single!.ReleaseMutex();
+            _single.Dispose();
+            string? error = await Updater.HandOffAsync(Updater.PassOn(e.Args), minimized);
+            if (error != null)
+            {
+                // новая копия снята или вышла сама; брошенный ею мьютекс захватывается всё равно
+                _single = new Mutex(true, mutex, out bool mine);
+                if (!mine)
+                    try { _single.WaitOne(0); } catch (AbandonedMutexException) { }
+            }
+            return error;
+        };
         _host.ExitRequested += () => _window.CloseForExit();
         _host.Start();
         _window.Show();
@@ -95,7 +120,7 @@ public partial class App : Application
             Log.Write("запуск", $"рантайм {old} удалён обновлением, перезапуск на {now}");
             bool hidden = _window.OutOfSight;
             _window.CloseForExit();
-            _single.ReleaseMutex();
+            _single!.ReleaseMutex();
             _single.Dispose();
             var args = e.Args.Where(a => a != RuntimeWatch.MinimizedArg).Select(a => a.Contains(' ') ? "\"" + a + "\"" : a).ToList();
             if (hidden) args.Add(RuntimeWatch.MinimizedArg);
