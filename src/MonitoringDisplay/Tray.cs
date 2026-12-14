@@ -83,6 +83,19 @@ public sealed class Tray : IDisposable
         }
     }
 
+    Action? _balloonClick;
+
+    /// <summary>
+    /// A toast from the tray icon. Its click goes to the last one shown: the shell shows one at
+    /// a time, so an older toast cannot be clicked any more.
+    /// </summary>
+    public void Balloon(string text, Action onClick)
+    {
+        if (_balloonClick == null) _icon.BalloonTipClicked += (_, _) => _balloonClick?.Invoke();
+        _balloonClick = onClick;
+        _icon.ShowBalloonTip(10000, "MonitoringDisplay", text, ToolTipIcon.Info);
+    }
+
     /// <summary>The program's ring on a dark tile (<see cref="AppIcon"/>), at the size the shell asks for.</summary>
     Icon Draw() => AppIcon.TrayIcon(Math.Max(16, GetSystemMetrics(49 /* SM_CXSMICON */)), out _hIcon);
 

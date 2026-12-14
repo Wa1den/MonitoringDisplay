@@ -293,9 +293,52 @@ public sealed class Host : IDisposable
         timer.Start();
     }
 
-    void RecreateViews()
+    bool _releasedPreview;
+
+    /// <summary>
+    /// Lets go of both copies of the page before an update hands over. The new copy uses the
+    /// same WebView2 data folder, and while this copy's browser lives the new one attaches to
+    /// it and loses its page when this process leaves (the same trap as sandbox runs sharing
+    /// a folder, CLAUDE.md). So the browser has to be gone, not only the controls.
+    /// </summary>
+    public async Task ReleaseViewsAsync()
     {
-        bool hadPreview = _views.Any(v => v.IsPreview);
+        _window.MoveTo(null);
+        uint pid = 0;
+        try { pid = _window.View.CoreWebView2?.BrowserProcessId ?? 0; } catch { }
+
+        _releasedPreview = _views.Any(v => v.IsPreview);
+        foreach (var v in _views)
+        {
+            v.Message -= OnPageMessage;
+            v.BrowserLost -= OnBrowserLost;
+            _eqWanted.Remove(v);
+            try { v.Dispose(); } catch (Exception ex) { Log.Write("обновление", "страница не закрылась: " + ex.Message); }
+        }
+        _views.Clear();
+        _window.Content = null;
+
+        if (pid == 0) return;
+        try
+        {
+            using var browser = System.Diagnostics.Process.GetProcessById((int)pid);
+            if (!await Task.Run(() => browser.WaitForExit(5000)))
+                Log.Write("обновление", "браузер WebView2 не завершился за 5 с");
+        }
+        catch (ArgumentException) { }   // уже вышел
+    }
+
+    /// <summary>The update did not go through: the page comes back as after a browser crash.</summary>
+    public void RestoreViews()
+    {
+        RecreateViews(_releasedPreview);
+        ApplyScreen();
+    }
+
+    void RecreateViews() => RecreateViews(_views.Any(v => v.IsPreview));
+
+    void RecreateViews(bool hadPreview)
+    {
         foreach (var old in _views)
         {
             old.Message -= OnPageMessage;
@@ -463,9 +506,26 @@ public sealed class Host : IDisposable
         return now < _netBusyUntil;
     }
 
+    int? _updatedFrom;
+
+    /// <summary>
+    /// Called once the settings window is up. A panel that is off or whose screen is gone never
+    /// loads its page, so after an update the window's start is the report instead.
+    /// </summary>
+    public void WindowUp()
+    {
+        if (_updatedFrom is int oldPid && !_window.IsVisible)
+        {
+            _updatedFrom = null;
+            Updater.ReportIn(oldPid);
+        }
+    }
+
     public void Start()
     {
         Log.Write("запуск", $"версия {typeof(Host).Assembly.GetName().Version}, настройки {Config.Folder}");
+        _updatedFrom = Updater.StartedBy();
+        Updater.Tidy(_updatedFrom);
 
         Task.Run(() =>
         {
@@ -522,6 +582,13 @@ public sealed class Host : IDisposable
     {
         if (text == "ready")
         {
+            // Запуск после обновления: прежняя копия ждёт, пока панель не покажется, и только
+            // тогда уходит. Отчёт по странице, а не по окну: без браузера панель была бы чёрной.
+            if (!view.IsPreview && _updatedFrom is int oldPid)
+            {
+                _updatedFrom = null;
+                Updater.ReportIn(oldPid);
+            }
             Catchup(view);
             return;
         }
