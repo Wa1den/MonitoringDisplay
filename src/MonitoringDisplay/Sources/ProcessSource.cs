@@ -48,10 +48,13 @@ public sealed class ProcessSource
     List<string> _cpuOrder = new(), _memOrder = new();
 
     readonly IReadOnlyList<ProcApp>? _demo;
+    readonly Func<bool> _groupWebView;
 
     /// <param name="demo">Made-up programs instead of the real ones, for README shots: real process names would show what the user runs.</param>
-    public ProcessSource(bool demo = false)
+    /// <param name="groupWebView">Read every poll, so the switch in Settings → Processes works at once.</param>
+    public ProcessSource(Func<bool> groupWebView, bool demo = false)
     {
+        _groupWebView = groupWebView;
         if (demo)
             _demo = new ProcApp[]
             {
@@ -84,6 +87,19 @@ public sealed class ProcessSource
         bool first = _lastTicks == 0;
         _lastTicks = now;
 
+        // программа каждого процесса: путь exe, без пути — имя образа
+        var keys = new Dictionary<long, string>(procs.Count);
+        foreach (var p in procs)
+        {
+            var id = (p.Pid, p.Created);
+            if (!_paths.TryGetValue(id, out var path)) _paths[id] = path = GameApps.PathOf((uint)p.Pid);
+            string key = path.Length > 0 ? path.ToLowerInvariant() : "name:" + p.Image.ToLowerInvariant();
+            if (!_names.ContainsKey(key)) _names[key] = path.Length > 0 ? GameApps.TitleOf(path) : Path.GetFileNameWithoutExtension(p.Image);
+            keys[p.Pid] = key;
+        }
+        var byPid = procs.ToDictionary(p => p.Pid);
+        bool group = _groupWebView();
+
         var times = new Dictionary<(long, long), long>(procs.Count);
         var cpuNow = new Dictionary<string, double>();
         var mem = new Dictionary<string, double>();
@@ -91,9 +107,7 @@ public sealed class ProcessSource
         {
             var id = (p.Pid, p.Created);
             times[id] = p.Time;
-            if (!_paths.TryGetValue(id, out var path)) _paths[id] = path = GameApps.PathOf((uint)p.Pid);
-            string key = path.Length > 0 ? path.ToLowerInvariant() : "name:" + p.Image.ToLowerInvariant();
-            if (!_names.ContainsKey(key)) _names[key] = path.Length > 0 ? GameApps.TitleOf(path) : Path.GetFileNameWithoutExtension(p.Image);
+            string key = group && IsWebView(p) ? HostOf(p, byPid, keys) : keys[p.Pid];
 
             // процесс, которого на прошлом проходе не было, загрузку покажет со следующего
             double load = !first && _lastTimes.TryGetValue(id, out long was) && elapsed100ns > 0
@@ -120,6 +134,29 @@ public sealed class ProcessSource
         ProcApp App(string key) => new(_names[key], IconKey(key), Math.Round(cpu.GetValueOrDefault(key), 1), Math.Round(mem.GetValueOrDefault(key)));
         ByCpu = _cpuOrder.Select(App).ToList();
         ByMemory = _memOrder.Select(App).ToList();
+    }
+
+    static bool IsWebView(Proc p) => p.Image.Equals("msedgewebview2.exe", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The program a WebView2 process works for. Every program that shows pages through
+    /// WebView2 starts its own msedgewebview2.exe tree, and grouped by exe they all fell into
+    /// one "Microsoft Edge WebView2" row: on 15.12.2026 that row held 2.9 % of the processor,
+    /// of which this panel was 1.3 %, vodka-launcher 1.6 % and Windows Search the rest. The
+    /// tree is climbed by parent pid to the first process that is not WebView2, as Task
+    /// Manager does; a parent created after its child is a reused pid, not the real parent.
+    /// </summary>
+    static string HostOf(Proc p, Dictionary<long, Proc> byPid, Dictionary<long, string> keys)
+    {
+        var cur = p;
+        // глубина дерева WebView2 — два уровня, предел на случай петли из переиспользованных pid
+        for (int depth = 0; depth < 8; depth++)
+        {
+            if (!byPid.TryGetValue(cur.Parent, out var parent) || parent.Created > cur.Created) break;
+            if (!IsWebView(parent)) return keys[parent.Pid];
+            cur = parent;
+        }
+        return keys[p.Pid];
     }
 
     /// <summary>
@@ -175,12 +212,12 @@ public sealed class ProcessSource
         }
     }
 
-    readonly record struct Proc(long Pid, long Created, string Image, long Time, long PrivateBytes);
+    readonly record struct Proc(long Pid, long Parent, long Created, string Image, long Time, long PrivateBytes);
 
     /// <summary>
     /// Every process from the kernel. Offsets of <c>SYSTEM_PROCESS_INFORMATION</c> on x64: the
     /// next entry +0x00, private working set +0x08, create time +0x20, user and kernel time
-    /// +0x28 and +0x30 (100 ns), image name +0x38 (UNICODE_STRING), pid +0x50.
+    /// +0x28 and +0x30 (100 ns), image name +0x38 (UNICODE_STRING), pid +0x50, parent pid +0x58.
     /// </summary>
     unsafe List<Proc>? Read()
     {
@@ -209,7 +246,7 @@ public sealed class ProcessSource
                     ushort length = *(ushort*)(p + 0x38);
                     char* name = *(char**)(p + 0x40);
                     string image = name != null && length > 0 ? new string(name, 0, length / 2) : "System";
-                    list.Add(new Proc(pid, *(long*)(p + 0x20), image, *(long*)(p + 0x28) + *(long*)(p + 0x30), *(long*)(p + 0x08)));
+                    list.Add(new Proc(pid, (long)*(IntPtr*)(p + 0x58), *(long*)(p + 0x20), image, *(long*)(p + 0x28) + *(long*)(p + 0x30), *(long*)(p + 0x08)));
                 }
                 uint next = *(uint*)p;
                 if (next == 0) break;
