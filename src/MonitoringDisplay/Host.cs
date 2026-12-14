@@ -364,7 +364,7 @@ public sealed class Host : IDisposable
         PanelView.Covers = _media.Cover;
         _ping = new PingSource(() => _config.PingHost);
         _claude = new ClaudeSource(options.Sandbox ? Path.Combine(Config.Folder, "usage.json") : null);
-        _procs = new ProcessSource(options.FakeProcs);
+        _procs = new ProcessSource(() => _config.ProcsGroupWebView, options.FakeProcs);
         PanelView.Icons = _procs.Icon;
         _window = new PanelWindow(config, options.Sandbox, options.PanelDir, options.Sandbox ? options.PanelSize : null, () => Aspect.Ratio);
         _window.Placed += () => PanelResized?.Invoke();

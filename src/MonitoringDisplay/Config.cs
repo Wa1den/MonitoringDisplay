@@ -120,6 +120,9 @@ public sealed class Config
     /// <summary>How long the load must stay above <see cref="ProcsTriggerLoad"/>, s: a short spike does not swap cards.</summary>
     public double ProcsTriggerSeconds { get; set; } = 10;
 
+    /// <summary>Count WebView2 processes into the program that started them, as Task Manager does; off shows them as one row of their own.</summary>
+    public bool ProcsGroupWebView { get; set; } = true;
+
     /// <summary>Letters to show, in order; empty shows the fixed drives, at most four.</summary>
     public List<string> Disks { get; set; } = new();
 

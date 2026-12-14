@@ -1240,6 +1240,12 @@ public sealed partial class MainWindow : Window
             _settings.ProcsTriggerSeconds = v;
             Touch();
         }, T("unit.s"), T("procs.trigger.time.note")),
+        Ui.Check(T("procs.webview"), _settings.ProcsGroupWebView, v =>
+        {
+            if (_rebuildingUi) return;
+            _settings.ProcsGroupWebView = v;
+            Touch();
+        }, T("procs.webview.note")),
         Ui.Note(T("procs.note")))));
 
     UIElement NetPage() => Scroll(Stack(Warning("net"), Card(
