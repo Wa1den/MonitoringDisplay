@@ -98,8 +98,8 @@ The header above the widgets holds the date, time, weather and device charge.
   player's equaliser;
 * Claude Code: sessions and their status, limits come from an add-on described
   [below](#claude-limits);
-* charge: headphones and mouse come from my own programs HeadsetSwitch and MouseKeep. Without
-  them the header shows the charge of Bluetooth devices and gamepads reported by Windows;
+* charge: Bluetooth devices and gamepads come from Windows. Headphones and mouse can be added
+  from my own programs HeadsetSwitch and MouseKeep, turned on in the Batteries section;
 * Open-Meteo: weather.
 
 ## Claude limits

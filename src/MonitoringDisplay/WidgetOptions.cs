@@ -12,13 +12,16 @@ public sealed class WidgetStyle
     /// <summary>Accent colour as #rrggbb.</summary>
     public string Color { get; set; } = "";
 
+    /// <summary>Memory: colour of video memory as #rrggbb; empty is the colour of the GPU widget.</summary>
+    public string VramColor { get; set; } = "";
+
     /// <summary>
     /// What the chart shows: "load" or "temp" in the CPU and GPU cards, "ft" (frame time) or
     /// "fps" in the game card, one of <see cref="WidgetOptions.MemCharts"/> in the large memory card.
     /// </summary>
     public string Chart { get; set; } = "";
 
-    /// <summary>Temperature from which the ring turns yellow, °C.</summary>
+    /// <summary>Temperature from which the ring takes the warning colour, °C (<see cref="WidgetOptions.WarnColor"/>).</summary>
     public double Warn { get; set; }
 
     /// <summary>CPU and GPU: no second temperature (CCD, hotspot) under the main one.</summary>
@@ -91,6 +94,16 @@ public static class WidgetOptions
     public static string Color(Config c, string id) =>
         Get(c, id).Color is { Length: 7 } color ? color : DefaultColors.GetValueOrDefault(id, "#c3c2b7");
 
+    /// <summary>The video memory colour as chosen: empty while it follows the GPU widget.</summary>
+    public static string VramChoice(Config c) => Get(c, "mem").VramColor is { Length: 7 } color ? color : "";
+
+    /// <summary>
+    /// The ring past its threshold: yellow, or red where the widget itself is yellow and the
+    /// change would not be seen.
+    /// </summary>
+    public static string WarnColor(Config c, string id) =>
+        string.Equals(Color(c, id), "#c98500", System.StringComparison.OrdinalIgnoreCase) ? "#e04848" : "#fab219";
+
     /// <summary>Charts of the large memory card: used RAM, used video memory, mean module temperature, video memory temperature.</summary>
     public static readonly string[] MemCharts = { "ram", "vram", "ramtemp", "vramtemp" };
 
@@ -155,6 +168,8 @@ public static class WidgetOptions
         chart = Chart(c, id),
         chartMini = id is "cpu" or "gpu" ? ChartMini(c, id) : null,
         warn = Warn(c, id),
+        hot = WarnColor(c, id),
+        vram = id == "mem" ? VramChoice(c) is { Length: > 0 } v ? v : Color(c, "gpu") : null,
         secondary = ShowSecondary(c, id),
         model = ShowModel(c, id),
         axis = HasAxis(id) ? Axis(c, id, false) : (bool?)null,

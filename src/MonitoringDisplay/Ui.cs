@@ -374,6 +374,23 @@ public static class Ui
     }
 
     /// <summary>
+    /// The theme's drop-down row, answering the mouse over its whole area. The Fluent template
+    /// has no background until the row is hovered and ignores the one of the item, and WPF does
+    /// not hit-test what has none: only the pixels of the content reacted, 6 % of a row with a
+    /// colour swatch. The root of the template gets a transparent one.
+    /// </summary>
+    public static Style WholeRow()
+    {
+        var style = new Style(typeof(ComboBoxItem), Application.Current?.TryFindResource(typeof(ComboBoxItem)) as Style);
+        style.Setters.Add(new EventSetter(FrameworkElement.LoadedEvent, new RoutedEventHandler((sender, _) =>
+        {
+            var row = (ComboBoxItem)sender;
+            if (VisualTreeHelper.GetChildrenCount(row) > 0 && VisualTreeHelper.GetChild(row, 0) is Panel root) root.Background ??= Brushes.Transparent;
+        })));
+        return style;
+    }
+
+    /// <summary>
     /// A drop-down over a list of values, with the caption above it.
     ///
     /// The selection is reported as the value, not the index: the list of output devices changes
@@ -384,7 +401,7 @@ public static class Ui
                                      Func<T, string> caption, Action<T> set, string? help = null,
                                      bool enabled = true) where T : notnull
     {
-        var box = new ComboBox { Margin = new Thickness(0, 2, 0, 0), IsEnabled = enabled };
+        var box = new ComboBox { Margin = new Thickness(0, 2, 0, 0), IsEnabled = enabled, ItemContainerStyle = WholeRow() };
         foreach (var item in items) box.Items.Add(caption(item));
 
         int index = -1;

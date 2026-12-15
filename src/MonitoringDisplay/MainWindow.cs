@@ -49,7 +49,6 @@ public sealed partial class MainWindow : Window
     readonly bool _sandbox;
     readonly Tray? _tray;
     readonly DispatcherTimer _ui = new() { Interval = TimeSpan.FromSeconds(1) };
-    readonly DispatcherTimer _weatherDelay = new() { Interval = TimeSpan.FromSeconds(1.5) };
 
     DockPanel _root = null!;
     ListBox _nav = null!;
@@ -57,7 +56,7 @@ public sealed partial class MainWindow : Window
     StackPanel _titleName = null!;
     ContentControl _pageHost = null!;
     Border _dirtyBar = null!;
-    TextBlock _status = null!;
+    TextBlock _status = null!, _aidaStatus = null!, _aidaTip = null!;
     Button _toggle = null!;
     CheckBox _canvasToggle = null!, _numbersToggle = null!;
     StackPanel _canvasTools = null!;
@@ -66,7 +65,7 @@ public sealed partial class MainWindow : Window
     ColumnDefinition _canvasColumn = null!;
     Grid _canvasHost = null!;
     PanelView _canvas = null!;
-    TextBlock? _statePanel, _stateAida, _stateGame, _stateMedia, _weatherNow, _stateHeadset, _stateMouse, _stateSessions, _stateLimits;
+    TextBlock? _stateGame, _stateMedia, _weatherNow, _stateHeadset, _stateMouse, _stateSessions, _stateLimits;
     TextBlock _dirtyText = null!;
     Button _applyButton = null!, _cancelButton = null!;
 
@@ -139,11 +138,18 @@ public sealed partial class MainWindow : Window
 
         _host.ScreenRemembered += m =>
         {
-            foreach (var c in new[] { _settings, _saved }) { c.ScreenModel = m.Model; c.ScreenDevice = m.DeviceName; }
+            foreach (var c in new[] { _settings, _saved })
+            {
+                c.ScreenModel = m.Model;
+                c.ScreenDevice = m.DeviceName;
+                // основной экран находится сам, только когда он единственный: панель на весь экран
+                // закрыла бы рабочий стол, поэтому она начинает окном
+                if (m.IsPrimary) c.PanelFullscreen = false;
+            }
             _saved.Save();
         };
         _host.SlotClicked += i => Dispatcher.BeginInvoke(() => SelectSlot(i, fromCanvas: true));
-        _host.PanelResized += () => Dispatcher.BeginInvoke(FitCanvas);
+        _host.PanelResized += () => Dispatcher.BeginInvoke(OnPanelPlaced);
         // место окна панели, как геометрия этого окна, пишется сразу, мимо «Применить»
         _host.PanelMoved += (x, y) =>
         {
@@ -155,8 +161,6 @@ public sealed partial class MainWindow : Window
         SetupChrome();
         Content = BuildLayout();
         Ui.WatchTheme(this);
-
-        _weatherDelay.Tick += (_, _) => { _weatherDelay.Stop(); _host.RestartWeather(); };
 
         Loaded += (_, _) =>
         {
@@ -276,14 +280,26 @@ public sealed partial class MainWindow : Window
             Foreground = Ui.FgDim,
             FontSize = Ui.TextSize,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(12, 0, 12, 8),
             TextWrapping = TextWrapping.NoWrap,
             TextTrimming = TextTrimming.CharacterEllipsis
         };
+        _aidaTip = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 340 };
+        _aidaStatus = new TextBlock
+        {
+            Foreground = Ui.FgDim,
+            FontSize = Ui.TextSize,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(24, 0, 0, 0),
+            ToolTip = _aidaTip
+        };
+        var statusBar = new DockPanel { Margin = new Thickness(12, 0, 12, 8) };
+        DockPanel.SetDock(_aidaStatus, Dock.Right);
+        statusBar.Children.Add(_aidaStatus);
+        statusBar.Children.Add(_status);
 
         _root = new DockPanel();
-        DockPanel.SetDock(_status, Dock.Bottom);
-        _root.Children.Add(_status);
+        DockPanel.SetDock(statusBar, Dock.Bottom);
+        _root.Children.Add(statusBar);
         _root.Children.Add(grid);
         return _root;
     }
@@ -405,6 +421,53 @@ public sealed partial class MainWindow : Window
         _canvas.Height = Math.Floor(cw / ratio);
     }
 
+    /// <summary>The aspect the panel has, the one «auto» gives and the screen: what the shown page was built for.</summary>
+    (string Aspect, string Auto, string Screen) _builtForm;
+
+    (string Aspect, string Auto, string Screen) Form =>
+        (_host.Aspect.Id, Layouts.Resolve(Layouts.Auto, _host.ScreenRatio).Id, _host.Screen?.DeviceName ?? "");
+
+    /// <summary>
+    /// The panel went to another screen or the screen was rotated: the aspect «auto» picks may be
+    /// another one now, and with it the grids. The page showing them is built anew.
+    /// </summary>
+    void OnPanelPlaced()
+    {
+        FitCanvas();
+        KeepAbovePanel();
+        if (!IsLoaded || _builtForm == Form) return;
+
+        bool otherGrids = _builtForm.Aspect != Form.Aspect;
+        _builtForm = Form;
+        if (otherGrids)
+        {
+            _selected = -1;
+            SyncPreview();
+        }
+        // не раньше конца события списка: страница могла перестраиваться из-за выбора экрана в ней
+        if (_page is PanelSection or LayoutSection) Dispatcher.BeginInvoke(() => ShowPage(_page), DispatcherPriority.Input);
+    }
+
+    bool _abovePanel;
+
+    /// <summary>
+    /// A full-screen panel is topmost and would cover this window on its own screen, together
+    /// with the button that hides the panel. So on that screen the window is topmost too.
+    /// </summary>
+    void KeepAbovePanel()
+    {
+        if (_sandbox || _hwnd == IntPtr.Zero) return;
+        const uint Keep = Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE;
+
+        bool needed = IsVisible && WindowState != WindowState.Minimized && _settings.PanelFullscreen
+                      && _host.PanelOnScreen && Native.ScreenOf(_hwnd) == _host.Screen!.Handle;
+        if (needed && (!_abovePanel || Native.IsAbove(_host.PanelHandle, _hwnd)))
+            Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, Keep);
+        else if (!needed && _abovePanel)
+            Native.SetWindowPos(_hwnd, Native.HWND_NOTOPMOST, 0, 0, 0, 0, Keep);
+        _abovePanel = needed;
+    }
+
     /// <summary>
     /// Captions of the window frame, built once: the title bar, the canvas tools and the unsaved
     /// bar. Page rebuilds do not reach them, so a change of language renames them here
@@ -467,12 +530,13 @@ public sealed partial class MainWindow : Window
         // перемещение панели включается на одну расстановку и с уходом из раздела выключается
         if (index != PanelSection && _host.MoveMode) _host.MoveMode = false;
         _page = index;
+        _builtForm = Form;
         bool was = _rebuildingUi;
         _rebuildingUi = true;
         _deviceSet = null;
         _warnFor = null;
         _builtWithAida = _host.AidaCount > 0;
-        _weatherNow = _statePanel = _stateAida = _stateGame = _stateMedia = _stateHeadset = _stateMouse = _stateSessions = _stateLimits = null;
+        _weatherNow = _stateGame = _stateMedia = _stateHeadset = _stateMouse = _stateSessions = _stateLimits = null;
         _pageHost.Content = index switch
         {
             PanelSection => PanelPage(),
@@ -796,7 +860,7 @@ public sealed partial class MainWindow : Window
                     if (_rebuildingUi) return;
                     _settings.Glow = v;
                     WidgetEdited();
-                }, T("look.glow.note")))));
+                }))));
         return page;
     }
 
@@ -842,10 +906,8 @@ public sealed partial class MainWindow : Window
         _toggle.Content = T(_settings.PanelShown ? "title.hide" : "title.show");
         _toggle.IsEnabled = screen != null;
 
-        if (_statePanel != null)
-            _statePanel.Text = screen == null ? T("state.panel.noscreen") : _settings.PanelShown ? T("state.panel.shown", screen.DisplayName) : T("state.panel.hidden");
-        if (_stateAida != null)
-            _stateAida.Text = _host.AidaCount > 0 ? T("state.aida.values", _host.AidaCount) : T("state.nodata");
+        _aidaStatus.Text = T(_host.AidaCount > 0 ? "status.aida.on" : "status.aida.off");
+        _aidaTip.Text = T("status.aida.note");
         if (_stateGame != null)
             _stateGame.Text = _host.GameName ?? T("game.none");
         if (_stateMedia != null)
@@ -907,22 +969,33 @@ public sealed partial class MainWindow : Window
         "<TextBlock Text='{Binding Name}' VerticalAlignment='Center'/>" +
         "</StackPanel></DataTemplate>");
 
-    /// <summary>
-    /// The accent colour of a widget, chosen from the palette, with a swatch beside each name:
-    /// a colour named in words only is a guess.
-    /// </summary>
-    UIElement ColorPicker(string id, string? help = null)
-    {
-        string current = WidgetOptions.Color(_settings, id);
+    /// <summary>The accent colour of a widget, chosen from the palette.</summary>
+    UIElement ColorPicker(string id, string? help = null) =>
+        ColorList(T("color"), WidgetOptions.Palette.Select(p => (T(p.Key), p.Hex, p.Hex)).ToList(), WidgetOptions.Color(_settings, id),
+                  hex => WidgetOptions.Edit(_settings, id).Color = hex, help ?? T("color.note"));
 
+    /// <summary>The colour of video memory: the GPU widget's, whatever it is, or one of the palette.</summary>
+    UIElement VramColorPicker()
+    {
+        var items = new List<(string, string, string)> { (T("mem.vram.gpu"), "", WidgetOptions.Color(_settings, "gpu")) };
+        items.AddRange(WidgetOptions.Palette.Select(p => (T(p.Key), p.Hex, p.Hex)));
+        return ColorList(T("mem.vram"), items, WidgetOptions.VramChoice(_settings), hex => WidgetOptions.Edit(_settings, "mem").VramColor = hex, null);
+    }
+
+    /// <summary>
+    /// A list of colours with a swatch beside each name: a colour named in words only is a
+    /// guess. The value stored may differ from the colour shown, as for «same as GPU».
+    /// </summary>
+    UIElement ColorList(string label, IReadOnlyList<(string Name, string Value, string Hex)> items, string current, Action<string> set, string? help)
+    {
         // Пункты — данные с шаблоном, а не готовые элементы: элемент в поле выбранного Fluent
         // ставит по центру, а шаблон данных — по левому краю, как обычный текст.
-        var box = new ComboBox { Margin = new Thickness(0, 2, 0, 0), ItemTemplate = SwatchTemplate };
+        var box = new ComboBox { Margin = new Thickness(0, 2, 0, 0), ItemTemplate = SwatchTemplate, ItemContainerStyle = Ui.WholeRow() };
         int selected = -1;
-        foreach (var (name, hex) in WidgetOptions.Palette)
+        foreach (var (name, value, hex) in items)
         {
-            box.Items.Add(new Swatch(T(name), new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex))));
-            if (string.Equals(hex, current, StringComparison.OrdinalIgnoreCase)) selected = box.Items.Count - 1;
+            box.Items.Add(new Swatch(name, new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex))));
+            if (string.Equals(value, current, StringComparison.OrdinalIgnoreCase)) selected = box.Items.Count - 1;
         }
         box.SelectedIndex = selected;
 
@@ -931,12 +1004,11 @@ public sealed partial class MainWindow : Window
         {
             if (_rebuildingUi || box.SelectedIndex < 0 || box.SelectedIndex == shown) return;
             shown = box.SelectedIndex;
-            WidgetOptions.Edit(_settings, id).Color = WidgetOptions.Palette[box.SelectedIndex].Hex;
+            set(items[shown].Value);
             WidgetEdited();
         };
-        return Ui.Labeled(T("color"), box, help ?? T("color.note"));
+        return Ui.Labeled(label, box, help);
     }
-
 
     /// <summary>CPU and GPU: colour, what the chart shows, and the temperature at which the ring turns yellow.</summary>
     UIElement TemperatureWidgetPage(string id, string title)
@@ -958,7 +1030,7 @@ public sealed partial class MainWindow : Window
                 if (_rebuildingUi) return;
                 WidgetOptions.Edit(_settings, id).ChartMini = c;
                 WidgetEdited();
-            }, T("hw.chart.mini.note")),
+            }),
             Ui.Slider(T("hw.warn"), WidgetOptions.Warn(_settings, id), 60, 100, 1, v =>
             {
                 if (_rebuildingUi) return;
@@ -985,14 +1057,14 @@ public sealed partial class MainWindow : Window
     /// <summary>Memory: colour and what the chart of the large card shows.</summary>
     UIElement MemPage() => Scroll(Stack(Warning("mem"), Card(
         Ui.Header(T("nav.mem")),
-        ColorPicker("mem"),
+        ColorPicker("mem", T("mem.color.note")),
+        VramColorPicker(),
         Ui.Combo(T("mem.chart"), WidgetOptions.MemCharts, WidgetOptions.Chart(_settings, "mem"), c => T("mem.chart." + c), c =>
         {
             if (_rebuildingUi) return;
             WidgetOptions.Edit(_settings, "mem").Chart = c;
             WidgetEdited();
-        }, T("mem.chart.note")),
-        Ui.Note(T("mem.note")))));
+        }, T("mem.chart.note")))));
 
     /// <summary>Numbers on the vertical scale of the widget's chart, in the large card or in a small place.</summary>
     UIElement AxisCheck(string id, bool mini, string key) =>
@@ -1271,8 +1343,7 @@ public sealed partial class MainWindow : Window
             if (_rebuildingUi) return;
             _settings.NetTriggerMBps = v;
             Touch();
-        }, T("unit.mbps"), T("net.trigger.note")),
-        Ui.Note(T("net.note")))));
+        }, T("unit.mbps"), T("net.trigger.note")))));
 
     /// <summary>The adapter the speed is counted on; «Auto» names the one it picked now.</summary>
     UIElement NetAdapterPicker()
@@ -1328,9 +1399,27 @@ public sealed partial class MainWindow : Window
     {
         _stateSessions = Ui.Value();
         _stateLimits = Ui.Value();
+
+        // как показ панели, пишется сразу: это действие, а не настройка
+        var clear = Ui.Row(Ui.Btn(T("claude.clear"), () =>
+        {
+            _settings.ClaudeClearedAt = _saved.ClaudeClearedAt = DateTime.UtcNow;
+            _saved.Save();
+            _host.ClearClaude();
+            RefreshState();
+        }), Ui.HelpIcon(T("claude.clear.note")));
+        clear.Margin = new Thickness(0, 8, 0, 8);
+
         var page = Scroll(Stack(Card(
             Ui.Header(T("nav.claude")),
             ColorPicker("claude", T("claude.color.note")),
+            Ui.Slider(T("claude.keep"), _settings.ClaudeKeepMinutes, 0, 15, 1, v =>
+            {
+                if (_rebuildingUi) return;
+                _settings.ClaudeKeepMinutes = (int)v;
+                Touch();
+            }, help: T("claude.keep.note"), format: v => v < 1 ? T("claude.keep.never") : T("claude.keep.value", (int)v)),
+            clear,
             Ui.Readout(T("claude.sessions"), _stateSessions, T("claude.sessions.note")),
             Ui.Readout(T("claude.limits"), _stateLimits, T("claude.limits.note")))));
         RefreshState();
@@ -1339,22 +1428,128 @@ public sealed partial class MainWindow : Window
 
     // ---- разделы «Погода» и «Заряд» -----------------------------------------
 
-    /// <summary>The weather in the panel's header.</summary>
+    /// <summary>
+    /// The weather in the panel's header. Typing offers places from the directory under the
+    /// field, and the city changes only when one is picked: half a name often is a city too.
+    /// </summary>
     UIElement WeatherPage()
     {
         _weatherNow = Ui.Value(_host.WeatherStatus);
+
+        var box = new TextBox { Text = _settings.WeatherCity };
+        var list = new ListBox { Margin = new Thickness(0, 4, 0, 4), Visibility = Visibility.Collapsed };
+        ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+        var message = Ui.Note("");
+        message.Visibility = Visibility.Collapsed;
+
+        IReadOnlyList<Sources.Place> places = Array.Empty<Sources.Place>();
+        var delay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        int request = 0;   // ответ на прежний запрос приходит и после нового, такой отбрасывается
+        bool filling = false;
+
+        void Show(IReadOnlyList<Sources.Place> found, string note)
+        {
+            places = found;
+            list.Items.Clear();
+            foreach (var p in found) list.Items.Add(p.Title);
+            list.Visibility = found.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            message.Text = note;
+            message.Visibility = note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void Choose(Sources.Place? place)
+        {
+            delay.Stop();
+            request++;
+            Show(Array.Empty<Sources.Place>(), "");
+            if (place != null)
+            {
+                filling = true;
+                box.Text = place.Title;
+                box.CaretIndex = box.Text.Length;
+                filling = false;
+            }
+            _settings.WeatherCity = place?.Title ?? "";
+            _settings.WeatherLat = place?.Lat;
+            _settings.WeatherLon = place?.Lon;
+            _host.RestartWeather();
+            Touch();
+            RefreshState();
+        }
+
+        async Task Search(bool asked)
+        {
+            delay.Stop();
+            int mine = ++request;
+            string query = box.Text.Trim();
+            if (query.Length < 2) { Show(Array.Empty<Sources.Place>(), ""); return; }
+            try
+            {
+                // справочник ищет по названию, а в поле после выбора стоят ещё область и страна
+                var found = await Sources.WeatherSource.SearchAsync(query.Split(',')[0].Trim(), 8, System.Threading.CancellationToken.None);
+                if (mine != request) return;
+                if (asked && found.Count == 1) { Choose(found[0]); return; }
+                Show(found, found.Count == 0 ? T("weather.search.none") : "");
+                if (asked && found.Count > 0) list.SelectedIndex = 0;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("погода", "поиск города: " + ex.Message);
+                if (mine == request) Show(Array.Empty<Sources.Place>(), T("weather.search.failed"));
+            }
+        }
+
+        void ChooseSelected()
+        {
+            if (list.SelectedIndex >= 0 && list.SelectedIndex < places.Count) Choose(places[list.SelectedIndex]);
+        }
+
+        delay.Tick += (_, _) => _ = Search(asked: false);
+        box.TextChanged += (_, _) =>
+        {
+            if (_rebuildingUi || filling) return;
+            delay.Stop();
+            if (box.Text.Trim().Length == 0) Choose(null);
+            else delay.Start();
+        };
+        box.PreviewKeyDown += (_, e) =>
+        {
+            bool open = list.Visibility == Visibility.Visible;
+            if (e.Key == System.Windows.Input.Key.Enter)
+            {
+                if (open && list.SelectedIndex >= 0) ChooseSelected(); else _ = Search(asked: true);
+            }
+            else if (open && e.Key == System.Windows.Input.Key.Down) list.SelectedIndex = Math.Min(list.SelectedIndex + 1, places.Count - 1);
+            else if (open && e.Key == System.Windows.Input.Key.Up) list.SelectedIndex = Math.Max(list.SelectedIndex - 1, 0);
+            else if (open && e.Key == System.Windows.Input.Key.Escape) Show(Array.Empty<Sources.Place>(), "");
+            else return;
+            e.Handled = true;
+        };
+        list.PreviewMouseLeftButtonUp += (_, e) =>
+        {
+            if (e.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(list, source) is ListBoxItem) ChooseSelected();
+        };
+        list.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != System.Windows.Input.Key.Enter) return;
+            e.Handled = true;
+            ChooseSelected();
+        };
+
+        var search = Ui.Btn(T("weather.search"), () => _ = Search(asked: true));
+        search.Margin = new Thickness(8, 0, 0, 0);
+        var row = new DockPanel { Margin = new Thickness(0, 2, 0, 0) };
+        DockPanel.SetDock(search, Dock.Right);
+        row.Children.Add(search);
+        row.Children.Add(box);
+
         var page = Scroll(Stack(Card(
             Ui.Header(T("nav.weather")),
-            Ui.Text(T("weather.city"), _settings.WeatherCity, v =>
-            {
-                if (_rebuildingUi) return;
-                _settings.WeatherCity = v.Trim();
-                // запрос уходит, когда ввод остановился, а не на каждую букву
-                _weatherDelay.Stop();
-                _weatherDelay.Start();
-                Touch();
-            }, T("weather.city.note")),
+            Ui.Labeled(T("weather.city"), row, T("weather.city.note")),
+            list,
+            message,
             Ui.Readout(T("weather.now"), _weatherNow))));
+        page.Unloaded += (_, _) => { delay.Stop(); request++; };
         RefreshState();
         return page;
     }
@@ -1364,7 +1559,7 @@ public sealed partial class MainWindow : Window
     {
         _stateHeadset = Ui.Value();
         _stateMouse = Ui.Value();
-        var page = Scroll(Stack(BatteryCard()));
+        var page = Scroll(Stack(BatteryCard(), ModulesCard()));
         RefreshState();
         return page;
     }
@@ -1374,8 +1569,8 @@ public sealed partial class MainWindow : Window
     string? _deviceSet;
 
     /// <summary>
-    /// What the header shows of charge: HeadsetSwitch and MouseKeep each by its own box, then
-    /// every device Windows reports a level for, each with a box to hide it.
+    /// What the header shows of charge: every device Windows reports a level for, each with a box
+    /// to hide it.
     /// </summary>
     UIElement BatteryCard()
     {
@@ -1392,25 +1587,6 @@ public sealed partial class MainWindow : Window
                 _settings.BatteryLow = (int)v;
                 WidgetEdited();
             }, " %", T("bats.low.note")),
-            Ui.Header(T("bats.sources")),
-            CheckWithValue(T("bats.headset"), _settings.BatteryHeadset, v =>
-            {
-                if (_rebuildingUi) return;
-                _settings.BatteryHeadset = v;
-                WidgetEdited();
-            }, T("bats.headset.note"), _stateHeadset!),
-            CheckWithValue(T("bats.mouse"), _settings.BatteryMouse, v =>
-            {
-                if (_rebuildingUi) return;
-                _settings.BatteryMouse = v;
-                WidgetEdited();
-            }, T("bats.mouse.note"), _stateMouse!),
-            Ui.Check(T("bats.hide"), _settings.HideAbsentBatteries, v =>
-            {
-                if (_rebuildingUi) return;
-                _settings.HideAbsentBatteries = v;
-                WidgetEdited();
-            }, T("bats.hide.note")),
             Ui.Header(T("bats.windows"), T("bats.windows.note")),
         };
 
@@ -1430,6 +1606,28 @@ public sealed partial class MainWindow : Window
         }
         return Card(items.ToArray());
     }
+
+    /// <summary>HeadsetSwitch and MouseKeep, separate programs that share the charge of their devices, each by its own box.</summary>
+    UIElement ModulesCard() => Card(
+        Ui.Header(T("bats.modules"), T("bats.modules.note")),
+        CheckWithValue(T("bats.headset"), _settings.BatteryHeadset, v =>
+        {
+            if (_rebuildingUi) return;
+            _settings.BatteryHeadset = v;
+            WidgetEdited();
+        }, T("bats.headset.note"), _stateHeadset!),
+        CheckWithValue(T("bats.mouse"), _settings.BatteryMouse, v =>
+        {
+            if (_rebuildingUi) return;
+            _settings.BatteryMouse = v;
+            WidgetEdited();
+        }, null, _stateMouse!),
+        Ui.Check(T("bats.hide"), _settings.HideAbsentBatteries, v =>
+        {
+            if (_rebuildingUi) return;
+            _settings.HideAbsentBatteries = v;
+            WidgetEdited();
+        }, T("bats.hide.note")));
 
     /// <summary>A checkbox on the left and a live value on the right of the same row.</summary>
     static UIElement CheckWithValue(string label, bool value, Action<bool> set, string? help, TextBlock current)
@@ -1546,13 +1744,6 @@ public sealed partial class MainWindow : Window
                 Touch();
             }, T("general.backdrop.note")));
 
-        _statePanel = Ui.Value();
-        _stateAida = Ui.Value();
-        var state = Card(
-            Ui.Header(T("state.header")),
-            Ui.Readout(T("state.panel"), _statePanel),
-            Ui.Readout(T("state.aida"), _stateAida, T("state.aida.note")));
-
         var about = Card(
             Ui.Header(T("about.header")),
             Ui.Readout(T("about.version"), Ui.Value(Version)),
@@ -1566,7 +1757,7 @@ public sealed partial class MainWindow : Window
             Ui.WebLink("https://github.com/Wa1den/MonitoringDisplay"),
             Ui.Badge(T("about.donate"), "Tribute", "https://web.tribute.tg/d/WaG"));
 
-        return Scroll(Stack(behaviour, state, about));
+        return Scroll(Stack(behaviour, about));
     }
 
     // ---- правки -----------------------------------------------------------
@@ -1587,7 +1778,7 @@ public sealed partial class MainWindow : Window
 
     void CancelSettings()
     {
-        bool cityChanged = _settings.WeatherCity != _saved.WeatherCity;
+        bool cityChanged = (_settings.WeatherCity, _settings.WeatherLat, _settings.WeatherLon) != (_saved.WeatherCity, _saved.WeatherLat, _saved.WeatherLon);
         bool languageChanged = _settings.Language != _saved.Language;
         bool panelLanguageChanged = _settings.PanelLanguage != _saved.PanelLanguage;
         _settings.CopyFrom(_saved);
@@ -1603,7 +1794,7 @@ public sealed partial class MainWindow : Window
         _host.ApplyScreen();
         _host.RefreshDisks();
         _host.LayoutChanged();
-        if (cityChanged) { _weatherDelay.Stop(); _host.RestartWeather(); }
+        if (cityChanged) _host.RestartWeather();
 
         RebuildSections();
         if (languageChanged) ApplyCanvasVisibility();
@@ -1627,6 +1818,7 @@ public sealed partial class MainWindow : Window
     void OnTick()
     {
         RefreshState();
+        KeepAbovePanel();
         var screen = _host.Screen;
         SayFromTick(screen == null ? T("status.noscreen")
                     : _settings.PanelShown ? T("status.shown", screen.DisplayName) : T("status.hidden"));
@@ -1693,7 +1885,13 @@ public sealed partial class MainWindow : Window
 
         if (_settings.WindowLeft is not { } left || _settings.WindowTop is not { } top)
         {
-            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            // Первый запуск: середина основного экрана и размер не больше его рабочей области.
+            // CenterScreen берёт экран с курсором, а им может оказаться экран панели.
+            var area = SystemParameters.WorkArea;
+            _settings.WindowWidth = Width = Math.Min(Width, area.Width);
+            Height = Math.Max(MinHeight, Math.Min(Height, area.Height));
+            Left = area.Left + (area.Width - Width) / 2;
+            Top = area.Top + (area.Height - Height) / 2;
             return;
         }
 
@@ -1726,7 +1924,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    void ShowFromTray()
+    public void ShowFromTray()
     {
         Show();
         WindowState = WindowState.Normal;

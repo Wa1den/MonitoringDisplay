@@ -68,7 +68,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .gauge svg{width:100%;height:100%;display:block}
 .gauge .tr{fill:none;stroke:rgba(255,255,255,.08)}
 .gauge .val{fill:none;stroke:var(--c);transition:stroke-dasharray .4s ease}
-.gauge.hot .val{stroke:var(--warn)}
+.gauge.hot .val{stroke:var(--hot,var(--warn))}
 .gv{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .gv .n{font-weight:300;line-height:.9;position:relative;top:-.06em}
 .gv .sv{position:absolute;left:0;right:0;text-align:center;top:calc(50% + 64px)}
@@ -133,7 +133,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .quota .gv .n{font-size:70px;font-weight:400}
 .quota .gv .n small{font-size:34px;color:var(--t2)}
 .quota .gv .sk{margin-top:0}
-.qt{font-size:36px;color:var(--t3);margin-top:-26px}
+.qt{font-size:36px;color:var(--t3);margin-top:-26px;white-space:nowrap}
 .sess{margin-top:auto;display:flex;flex-direction:column}
 .ses{display:grid;grid-template-columns:20px 1fr auto;gap:14px;align-items:center;font-size:40px;height:52px;white-space:nowrap}
 .ses span{overflow:hidden;text-overflow:ellipsis}
@@ -229,7 +229,7 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .gauge svg{overflow:visible}
 .gauge .glow{fill:none;stroke:var(--c);opacity:0;transition:stroke-dasharray .4s ease}
 .fx-glow .gauge .glow{opacity:.5}
-.gauge.hot .glow{stroke:var(--warn)}
+.gauge.hot .glow{stroke:var(--hot,var(--warn))}
 .gauge.none .glow{display:none}
 .fx-glow .bar{overflow:visible}
 .fx-glow .bar i{box-shadow:0 0 16px color-mix(in srgb,var(--c) 75%,transparent)}
@@ -590,7 +590,7 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
     </div>
     <div class="mrow" data-tip="vram">
       <div class="t"><span>VRAM</span><b><span data-v="vram.used" data-d="1"></span> <small>/ <span data-v="vram.total"></span> <span data-l="gb">GB</span></small></b></div>
-      <div class="bar" style="--c:var(--gpu)"><i class="vramBar"></i></div>
+      <div class="bar" style="--c:var(--vram,var(--gpu))"><i class="vramBar"></i></div>
       <div class="note"><span data-v="vram.temp"></span>° · <span data-v="vram.volt" data-d="3"></span> <span data-l="v">V</span></div>
     </div>
     <div class="plot" data-chart="ram.pct" data-min="0" data-max="100" data-grid="0,50,100" data-unit="%" data-noy data-smooth="5" data-xl="" style="--c:var(--mem)"></div>
@@ -729,7 +729,7 @@ let W = {};   // настройки виджетов: цвет, график, п
 // значениями. Английский здесь — на случай страницы без программы: макет в браузере.
 let TR = {};
 const EN = {locale: 'en-GB', player: 'Player', paused: '{0} · paused', nothing: 'nothing plays', nolimits: 'no limits',
-  resets: 'resets {0}', working: 'working', waiting: 'waiting', idle: 'idle', now: 'now', min: '{0} min', hours: '{0} h',
+  working: 'working', waiting: 'waiting', idle: 'idle', now: 'now', min: '{0} min', hours: '{0} h',
   nosessions: 'no sessions', sessions: '{0} sessions', nogame: 'no game', noping: 'no ping', pingms: '{0} ms',
   gb: 'GB', kbs: 'KB/s', mbs: 'MB/s', ago30s: '−30 s', ago5m: '−5 min', drag: 'Drag the panel with the mouse',
   load: 'Load', temp: 'Temperature', fps: 'FPS', frametime: 'Frame time', download: 'Download', upload: 'Upload',
@@ -1020,8 +1020,8 @@ function renderCards(){
   // остальное — ждёт ответа
   const c = S.claude || {};
   const noLimits = c.h5 == null && c.wk == null;
-  setText('.h5reset', noLimits ? tr('nolimits') : tr('resets', c.h5reset || '—'));
-  setText('.wkreset', noLimits ? '' : tr('resets', c.wkreset || '—'));
+  setText('.h5reset', noLimits ? tr('nolimits') : (c.h5reset || '—'));
+  setText('.wkreset', noLimits ? '' : (c.wkreset || '—'));
   setText('.wkresetShort', c.wkreset || '');
   setText('.h5time', noLimits ? tr('nolimits') : (c.h5reset || ''));
   const ago = m => m < 1 ? tr('now') : m < 60 ? tr('min', m) : tr('hours', Math.floor(m / 60));
@@ -1139,6 +1139,7 @@ const COLOR_VARS = {cpu: '--cpu', gpu: '--gpu', mem: '--mem', disks: '--ssd', cl
 function applyColors(){
   for (const id in COLOR_VARS)
     if (W[id] && W[id].color) document.documentElement.style.setProperty(COLOR_VARS[id], W[id].color);
+  if (W.mem && W.mem.vram) document.documentElement.style.setProperty('--vram', W.mem.vram);
 }
 
 /// Настройки виджета на его карточке: что показывает график, порог «горячо» у кольца, вторая
@@ -1146,6 +1147,8 @@ function applyColors(){
 /// и подпись времени под ним, подписи шкалы графика — у CPU и GPU отдельно для большой и
 /// компактной карточки.
 function applyOptions(el, id, kind){
+  const hot = (W[id.replace(/Mini|Wide/, '')] || {}).hot;
+  if (hot) el.style.setProperty('--hot', hot);
   const base = id.replace('Mini', ''), o = W[base];
   if (!o) return;
   el.querySelectorAll(`[data-gauge="${base}.temp"]`).forEach(g => g.dataset.warn = o.warn);
@@ -1185,7 +1188,7 @@ function applyOptions(el, id, kind){
     const charts = {ram: ['ram.pct', 0, 100, '%'], vram: ['vram.pct', 0, 100, '%'], ramtemp: ['ram.temp', 20, 90, '°'], vramtemp: ['vram.temp', 20, 100, '°']};
     const [key, min, max, unit] = charts[o.chart] || charts.ram;
     Object.assign(el.querySelector('.plot').dataset, {chart: key, min, max, grid: `${min},${max}`, unit});
-    el.querySelector('.plot').style.setProperty('--c', key.startsWith('vram') ? 'var(--gpu)' : 'var(--mem)');
+    el.querySelector('.plot').style.setProperty('--c', key.startsWith('vram') ? 'var(--vram,var(--gpu))' : 'var(--mem)');
   }
 
   if (base === 'fps'){

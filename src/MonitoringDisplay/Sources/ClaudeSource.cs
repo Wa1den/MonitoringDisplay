@@ -8,7 +8,7 @@ using System.Text.Json;
 namespace MonitoringDisplay.Sources;
 
 /// <summary>One Claude Code session for the card: its name and what it does now.</summary>
-public sealed record ClaudeSession(string Name, string State, DateTime Since);
+public sealed record ClaudeSession(string Name, string State, DateTime Since, string Id, string HostId);
 
 /// <summary>A usage window: percent used and when it resets.</summary>
 public sealed record ClaudeLimit(double Percent, DateTimeOffset? ResetsAt);
@@ -20,6 +20,10 @@ public sealed record ClaudeLimit(double Percent, DateTimeOffset? ResetsAt);
 /// keeps: name, folder and status ("busy" while it works, "idle" otherwise) with the time of
 /// the last change. Only the .json files are read: the .key files beside them hold tokens.
 /// A file outlives a session that crashed, so a session counts only while its process runs.
+///
+/// Whether a finished task has been looked at is known only to the Claude app: its record of the
+/// session, <c>%AppData%\Claude\claude-code-sessions\…\&lt;hostSessionId&gt;.json</c>, has the time
+/// the session was last opened (<c>lastFocusedAt</c>, the one field read from it).
 ///
 /// The limits are not on disk anywhere Claude Code keeps them: the mod engine hands them to
 /// mods (<c>$.session.usage()</c>). The mod usage-share writes them to <c>~/.claude/usage-share/usage.json</c>,
@@ -48,7 +52,19 @@ public sealed class ClaudeSource
     /// <summary>The usage file; a sandbox run reads one from its own folder instead of the real one.</summary>
     public string UsageFile { get; }
 
-    public ClaudeSource(string? usageFile = null) => UsageFile = usageFile ?? DefaultUsageFile;
+    readonly Func<int> _keepMinutes;
+    readonly Func<DateTime?> _clearedAt;
+
+    public ClaudeSource(string? usageFile, Func<int> keepMinutes, Func<DateTime?> clearedAt)
+    {
+        UsageFile = usageFile ?? DefaultUsageFile;
+        _keepMinutes = keepMinutes;
+        _clearedAt = clearedAt;
+    }
+
+    /// <summary>Sessions seen at work, and those that finished since and have not been looked at, with the time they finished.</summary>
+    readonly HashSet<string> _worked = new();
+    readonly Dictionary<string, DateTime> _unviewed = new();
 
     DateTime _lastBusy = DateTime.MinValue;
     bool? _usageLogged;
@@ -58,18 +74,117 @@ public sealed class ClaudeSource
     public ClaudeLimit? Week { get; private set; }
 
     /// <summary>
-    /// The widget's condition: a session works or waits for an answer now, or did a moment ago.
+    /// The widget's condition: a session works or waits for an answer now, or did a moment ago,
+    /// or has finished and has not been looked at for the set minutes.
     /// Anything but "idle" counts, waiting included (the user's request of 05.12.2026): a session
     /// that waits for a permission or a question needs a look as much as one that works.
     /// </summary>
-    public bool Active => DateTime.UtcNow - _lastBusy < HoldAfterBusy;
+    public bool Active
+    {
+        get
+        {
+            var now = DateTime.UtcNow;
+            int keep = _keepMinutes();
+            return now - _lastBusy < HoldAfterBusy || _unviewed.Values.Any(at => keep <= 0 || now - at < TimeSpan.FromMinutes(keep));
+        }
+    }
+
+    /// <summary>The finished sessions were cleared: the widget goes at once, without the usual hold.</summary>
+    public void Clear()
+    {
+        _unviewed.Clear();
+        _lastBusy = DateTime.MinValue;
+        Refresh();
+    }
 
     public void Refresh()
     {
-        Sessions = ReadSessions();
-        if (Sessions.Any(s => s.State != "idle")) _lastBusy = DateTime.UtcNow;
+        var all = ReadSessions();
+        if (all.Any(s => s.State != "idle")) _lastBusy = DateTime.UtcNow;
+        TrackViews(all);
+        var cleared = _clearedAt();
+        Sessions = cleared == null ? all : all.Where(s => s.State != "idle" || s.Since > cleared).ToList();
         ReadUsage();
     }
+
+    void TrackViews(List<ClaudeSession> all)
+    {
+        foreach (var s in all)
+        {
+            if (s.State != "idle")
+            {
+                _worked.Add(s.Id);
+                _unviewed.Remove(s.Id);
+            }
+            else if (_worked.Remove(s.Id)) _unviewed[s.Id] = s.Since;
+        }
+        if (_unviewed.Count == 0) return;
+
+        foreach (var id in _unviewed.Keys.Where(id => all.All(s => s.Id != id)).ToList()) _unviewed.Remove(id);
+
+        // Открытая сессия времени открытия не меняет: просмотренной она считается, когда
+        // приложение Claude на переднем плане, а открывали последней именно её.
+        var opened = all.ToDictionary(s => s.Id, s => OpenedAt(s.HostId));
+        var latest = opened.Values.Max();
+        bool front = ClaudeInFront();
+        foreach (var (id, finished) in _unviewed.ToList())
+            if (opened[id] is { } at && (at >= finished || front && at == latest)) _unviewed.Remove(id);
+    }
+
+    static bool ClaudeInFront()
+    {
+        Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out uint pid);
+        return pid != 0 && Alive((int)pid);
+    }
+
+    static readonly string AppSessionsDir =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Claude", "claude-code-sessions");
+
+    sealed class AppRecord
+    {
+        public string? File;
+        public DateTime Looked, Written;
+        public DateTime? Opened;
+    }
+
+    readonly Dictionary<string, AppRecord> _records = new();
+
+    /// <summary>
+    /// When the session was last opened in the Claude app; null for one started in a terminal.
+    /// A record is about 150 KB, so it is read only after it has changed.
+    /// </summary>
+    DateTime? OpenedAt(string hostId)
+    {
+        if (hostId.Length == 0) return null;
+        if (!_records.TryGetValue(hostId, out var r)) _records[hostId] = r = new AppRecord();
+        try
+        {
+            if (r.File == null)
+            {
+                if (DateTime.UtcNow - r.Looked < TimeSpan.FromMinutes(1) || !Directory.Exists(AppSessionsDir)) return null;
+                r.Looked = DateTime.UtcNow;
+                r.File = Directory.EnumerateFiles(AppSessionsDir, hostId + ".json", SearchOption.AllDirectories).FirstOrDefault();
+                if (r.File == null) return null;
+            }
+            var written = File.GetLastWriteTimeUtc(r.File);
+            if (written == r.Written) return r.Opened;
+
+            // приложение может переписывать файл в эту секунду: чтение ему не мешает
+            using var stream = new FileStream(r.File, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var doc = JsonDocument.Parse(stream);
+            r.Opened = doc.RootElement.TryGetProperty("lastFocusedAt", out var f) && f.TryGetInt64(out long ms)
+                ? DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime : null;
+            r.Written = written;
+        }
+        catch
+        {
+            // недописанный файл: следующий опрос прочтёт
+        }
+        return r.Opened;
+    }
+
+    static string Str(JsonElement root, string key) =>
+        root.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
 
     static List<ClaudeSession> ReadSessions()
     {
@@ -89,7 +204,8 @@ public sealed class ClaudeSource
                 string state = root.TryGetProperty("status", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString()! : "idle";
                 long since = root.TryGetProperty("statusUpdatedAt", out var su) && su.TryGetInt64(out var v) ? v : 0;
 
-                list.Add(new ClaudeSession(name, state, DateTimeOffset.FromUnixTimeMilliseconds(since).UtcDateTime));
+                list.Add(new ClaudeSession(name, state, DateTimeOffset.FromUnixTimeMilliseconds(since).UtcDateTime,
+                                           pidEl.GetInt32() + " " + Str(root, "sessionId"), Str(root, "hostSessionId")));
             }
             catch
             {

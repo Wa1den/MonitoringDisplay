@@ -62,7 +62,7 @@ public partial class App : Application
         if (!first)
         {
             Log.Write("запуск", "уже запущена другая копия, эта выходит");
-            if (sandbox == null)
+            if (sandbox == null && !AskToOpen())
                 MessageBox.Show(Text.Loc.T("app.running"), "MonitoringDisplay", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
             return;
@@ -113,6 +113,7 @@ public partial class App : Application
         _host.ExitRequested += () => _window.CloseForExit();
         _host.Start();
         _window.Show();
+        if (sandbox == null) AnswerSecondStart();
 
         _runtime = new RuntimeWatch();
         _runtime.Replaced += (old, now) =>
@@ -126,6 +127,33 @@ public partial class App : Application
             if (hidden) args.Add(RuntimeWatch.MinimizedArg);
             if (RuntimeWatch.Launch(args.Count > 0 ? " " + string.Join(" ", args) : "")) RuntimeWatch.EndNow();
         };
+    }
+
+    const string OpenSignal = @"Local\MonitoringDisplayOpen";
+    EventWaitHandle? _openSignal;
+
+    /// <summary>
+    /// A second start opens the window of the running copy. With the window in the tray and the
+    /// panel over the only screen, taskbar included, nothing else on that screen leads to it.
+    /// </summary>
+    void AnswerSecondStart()
+    {
+        _openSignal = new EventWaitHandle(false, EventResetMode.AutoReset, OpenSignal);
+        ThreadPool.RegisterWaitForSingleObject(_openSignal, (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            if (!_quitting) _window?.ShowFromTray();
+        }), null, Timeout.Infinite, executeOnlyOnce: false);
+    }
+
+    /// <summary>Asks the running copy to open its window; false when its version has no such signal (before 0.15.1).</summary>
+    static bool AskToOpen()
+    {
+        if (!EventWaitHandle.TryOpenExisting(OpenSignal, out var signal)) return false;
+        using (signal)
+        {
+            Native.AllowSetForegroundWindow(-1);   // вывести окно вперёд Windows разрешает только этой копии
+            return signal.Set();
+        }
     }
 
     MainWindow? _window;
