@@ -8,7 +8,7 @@
 A monitoring panel for a secondary monitor, full screen or in a window: hardware, game, music,
 network, processes, Claude Code limits, weather and device charge.
 
-**[Open the web demo](https://wa1den.github.io/MonitoringDisplay/?lang=en)**: a live panel in the browser, ten example layouts.
+**[Open the web demo](https://wa1den.github.io/MonitoringDisplay/?lang=en)**: a live panel in the browser, sixteen example layouts.
 A ready build is on the [releases](https://github.com/Wa1den/MonitoringDisplay/releases) page.
 
 [![Main screen](docs/panel-en.png)](https://wa1den.github.io/MonitoringDisplay/?lang=en)

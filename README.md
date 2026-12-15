@@ -8,7 +8,7 @@
 Панель мониторинга для вывода на дополнительном мониторе во весь экран или в области: железо,
 игра, музыка, сеть, процессы, лимиты Claude Code, погода и заряд устройств.
 
-**[Открыть веб-демо](https://wa1den.github.io/MonitoringDisplay/?lang=ru)**: живая панель в браузере, десять примеров раскладок.
+**[Открыть веб-демо](https://wa1den.github.io/MonitoringDisplay/?lang=ru)**: живая панель в браузере, шестнадцать примеров раскладок.
 Готовая сборка — в [релизах](https://github.com/Wa1den/MonitoringDisplay/releases).
 
 [![Панель основного экрана](docs/panel.png)](https://wa1den.github.io/MonitoringDisplay/?lang=ru)
