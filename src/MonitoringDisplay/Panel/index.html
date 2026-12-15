@@ -424,7 +424,7 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
 
 /* огромная игра на 9:16 почти квадратная: слева FPS и под ним 1 % low, справа остальные
    показатели два на два, график внизу во всю ширину */
-@container (aspect-ratio < 1.5) and (min-height: 600px){
+@container (aspect-ratio >= 1) and (aspect-ratio < 1.5) and (min-height: 600px){
   .k-F:not(.narrow) .game{grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:14px 70px}
   .k-F:not(.narrow) .right{display:contents}
   .k-F:not(.narrow) .fpsBig b{font-size:230px}

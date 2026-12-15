@@ -27,6 +27,9 @@ header a{text-decoration:none;color:var(--t2)}
 header a:hover{color:var(--t1)}
 #download{color:var(--bg);background:var(--t1);border-radius:6px;padding:5px 14px}
 #download:hover{color:var(--bg);background:#fff}
+#full{display:flex;align-items:center;gap:7px;color:var(--t2);padding:5px 0}
+#full:hover{color:var(--t1)}
+#full svg,#exit svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .langs{display:flex}
 .langs button{color:var(--t3);padding:5px 7px}
 .langs button[aria-pressed=true]{color:var(--t1)}
@@ -41,6 +44,17 @@ header a:hover{color:var(--t1)}
 .arrow:hover{color:var(--t1)}
 .arrow svg{width:26px;height:26px;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #prev{left:max(12px,env(safe-area-inset-left))}#next{right:max(12px,env(safe-area-inset-right))}
+
+/* во весь экран остаётся одна панель; кнопки появляются от движения мыши или касания */
+#exit{display:none;position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:44px;height:44px;place-items:center;z-index:1}
+.full{display:block;padding:0}
+.full header,.full #caption,.full #pager{display:none}
+.full #stage{position:fixed;inset:0;margin:0}
+.full #device{border-radius:0;box-shadow:none}
+.full #exit{display:grid}
+.full #exit,.full .arrow{color:var(--t1);background:rgba(10,11,14,.7);border-radius:8px;transition:opacity .2s ease}
+.full:not(.awake){cursor:none}
+.full:not(.awake) #exit:not(:focus-visible),.full:not(.awake) .arrow:not(:focus-visible){opacity:0;pointer-events:none}
 
 #caption{text-align:center;min-height:68px}
 h1{font-size:17px;font-weight:600}
@@ -58,22 +72,24 @@ h1{font-size:17px;font-weight:600}
 
 @media (max-width:700px){
   body{gap:10px;padding-left:12px;padding-right:12px}
-  header{gap:8px;font-size:14px}
+  header{gap:6px;font-size:14px}
   header b{font-size:15px}
-  #download{padding:5px 10px}
+  #download{padding:5px 9px}
+  #full span{display:none}
   #stage{margin:0}
   /* на узком экране листают пальцем и миниатюрами, стрелки закрыли бы панель */
   .arrow{display:none}
   #caption{min-height:84px}
 }
 @media (max-height:520px){ #caption{min-height:0} #text,#note{display:none} body{gap:6px} }
-@media (prefers-reduced-motion:reduce){ #device{transition:none} }
+@media (prefers-reduced-motion:reduce){ #device,.full #exit,.full .arrow{transition:none} }
 </style>
 </head>
 <body>
 <header>
   <b>MonitoringDisplay</b>
   <div class="langs"><button type="button" data-lang="ru">RU</button><button type="button" data-lang="en">EN</button></div>
+  <button type="button" id="full"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span></span></button>
   <a href="https://github.com/Wa1den/MonitoringDisplay">GitHub</a>
   <a id="download" href="https://github.com/Wa1den/MonitoringDisplay/releases/latest">Download</a>
 </header>
@@ -81,6 +97,7 @@ h1{font-size:17px;font-weight:600}
   <button type="button" class="arrow" id="prev"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
   <div id="device" class="off"><iframe id="panel" tabindex="-1"></iframe></div>
   <button type="button" class="arrow" id="next"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  <button type="button" id="exit"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </main>
 <section id="caption" aria-live="polite"><h1 id="title"></h1><p id="text"></p><p id="note"></p></section>
 <nav id="pager"></nav>
