@@ -407,6 +407,11 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
   .fpsBig{flex-direction:row;align-items:baseline;gap:24px}
   .card .game .stats{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:14px}
 }
+/* полоса 1:4: три цифры занимают почти всю ширину, подпись рядом обрезалась бы */
+@container (aspect-ratio < 1) and (max-width: 760px){
+  .k-F .fpsBig{justify-content:flex-start}
+  .k-F .fpsBig > span{display:none}
+}
 /* суженная игра в высоком месте (большой экран): слева FPS и под ним 1 % low, справа оба
    графика с подписями вместо показателей */
 .lowBig{display:none}
