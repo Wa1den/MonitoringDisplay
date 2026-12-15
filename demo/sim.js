@@ -24,9 +24,9 @@ class Walk {
 }
 
 const TRACKS = [
-  {title: {ru: 'Северный ветер', en: 'North Wind'}, artist: {ru: 'Тихая гавань', en: 'Quiet Harbour'}, dur: 214, color: '#4fa3d9', cover: '../covers/1.svg'},
-  {title: {ru: 'Огни кольцевой', en: 'Ring Road Lights'}, artist: {ru: 'Последний трамвай', en: 'The Last Tram'}, dur: 187, color: '#e0774a', cover: '../covers/2.svg'},
-  {title: {ru: 'Медленный рассвет', en: 'Slow Sunrise'}, artist: {ru: 'Оранжерея', en: 'Glasshouse'}, dur: 243, color: '#9a7be0', cover: '../covers/3.svg'},
+  {title: {ru: 'Белый ветер', en: 'White Wind'}, artist: {ru: 'Тихая гавань', en: 'Quiet Harbour'}, dur: 214, color: '#4fa3d9', cover: '../covers/1.svg'},
+  {title: {ru: 'Огни порта', en: 'Port Lights'}, artist: {ru: 'Последний трамвай', en: 'The Last Tram'}, dur: 187, color: '#e0774a', cover: '../covers/2.svg'},
+  {title: {ru: 'Ясное утро', en: 'Slow Dawn'}, artist: {ru: 'Оранжерея', en: 'Glasshouse'}, dur: 243, color: '#9a7be0', cover: '../covers/3.svg'},
 ];
 
 const PROCS = [

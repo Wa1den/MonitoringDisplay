@@ -407,6 +407,11 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
   .fpsBig{flex-direction:row;align-items:baseline;gap:24px}
   .card .game .stats{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:14px}
 }
+/* огромная игра на 9:16 почти квадратная, и пять показателей справа от FPS не помещаются */
+@container (aspect-ratio < 1.5) and (min-height: 600px){
+  .k-F:not(.narrow) .game{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);gap:20px 0}
+  .k-F:not(.narrow) .fpsBig{flex-direction:row;align-items:baseline;justify-content:flex-start;gap:24px}
+}
 /* суженная игра в высоком месте (большой экран): слева FPS и под ним 1 % low, справа оба
    графика с подписями вместо показателей */
 .lowBig{display:none}
@@ -679,7 +684,7 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
           <div><div class="k" data-l="frame">Frame</div><div class="v"><span data-v="game.ft" data-d="1"></span><small data-l="ms">ms</small></div></div>
           <div><div class="k">GPU</div><div class="v"><span data-v="gpu.load"></span><small>%</small></div></div>
           <div><div class="k">CPU</div><div class="v"><span data-v="cpu.load"></span><small>%</small></div></div>
-          <div><div class="k">VRAM</div><div class="v"><span data-v="vram.used" data-d="1"></span><small>GB</small></div></div>
+          <div><div class="k">VRAM</div><div class="v"><span data-v="vram.used" data-d="1"></span><small data-l="gb">GB</small></div></div>
         </div>
         <div class="plot" data-chart="ft" data-min="0" data-max="40" data-grid="0,20,40" data-unit="ms" data-xl="−30 s" data-xlk="ago30s" style="--c:var(--fps)"></div>
       </div>
