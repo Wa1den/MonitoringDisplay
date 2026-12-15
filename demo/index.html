@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MonitoringDisplay: live demo</title>
+<meta name="description" content="A monitoring panel for a secondary display: live demo with example layouts.">
+<meta name="theme-color" content="#0a0b0e">
+<meta property="og:title" content="MonitoringDisplay: live demo">
+<meta property="og:description" content="A monitoring panel for a secondary display.">
+<meta property="og:image" content="https://wa1den.github.io/MonitoringDisplay/preview.png">
+<link rel="icon" href="icon.ico">
+<style>
+:root{--bg:#0a0b0e;--line:rgba(255,255,255,.12);--t1:#f0efec;--t2:#c3c2b7;--t3:#8b8a85;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);overflow:hidden}
+body{font:15px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:var(--t1);
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto;height:100dvh;gap:14px;
+  padding:max(14px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+a,button{color:inherit;font:inherit}
+button{background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--t1);outline-offset:2px}
+
+header{display:flex;align-items:center;gap:18px;min-width:0}
+header b{font-weight:600;font-size:17px;margin-right:auto}
+header a{text-decoration:none;color:var(--t2)}
+header a:hover{color:var(--t1)}
+#download{color:var(--bg);background:var(--t1);border-radius:6px;padding:5px 14px}
+#download:hover{color:var(--bg);background:#fff}
+.langs{display:flex}
+.langs button{color:var(--t3);padding:5px 7px}
+.langs button[aria-pressed=true]{color:var(--t1)}
+
+#stage{position:relative;display:grid;place-items:center;min-width:0;min-height:0;touch-action:pan-y;margin:0 56px}
+#device{position:relative;border-radius:10px;overflow:hidden;background:#000;box-shadow:0 0 0 1px var(--line);transition:opacity .18s ease}
+#device.off{opacity:0}
+/* слой поверх кадра: касания и клавиши остаются у листалки */
+#device:after{content:"";position:absolute;inset:0}
+#panel{display:block;width:100%;height:100%;border:0}
+.arrow{position:fixed;top:50%;width:44px;height:64px;margin-top:-32px;color:var(--t3);z-index:1}
+.arrow:hover{color:var(--t1)}
+.arrow svg{width:26px;height:26px;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#prev{left:max(12px,env(safe-area-inset-left))}#next{right:max(12px,env(safe-area-inset-right))}
+
+#caption{text-align:center;min-height:68px}
+h1{font-size:17px;font-weight:600}
+#text{color:var(--t2);text-wrap:balance}
+#note{color:var(--t3);font-size:13px}
+
+#pager{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;width:fit-content;max-width:100%;margin:0 auto;position:relative}
+#pager::-webkit-scrollbar{display:none}
+#pager button{flex:none;width:72px;height:50px;display:grid;place-items:center;border-radius:8px;opacity:.45}
+#pager button:hover{opacity:.8}
+#pager button[aria-current]{opacity:1;background:rgba(255,255,255,.08)}
+#pager button:focus-visible{outline-offset:-2px}
+.mini{display:grid;gap:2px}
+.mini i{background:var(--t2);border-radius:2px;min-width:0;min-height:0}
+
+@media (max-width:700px){
+  body{gap:10px;padding-left:12px;padding-right:12px}
+  header{gap:8px;font-size:14px}
+  header b{font-size:15px}
+  #download{padding:5px 10px}
+  #stage{margin:0}
+  /* на узком экране листают пальцем и миниатюрами, стрелки закрыли бы панель */
+  .arrow{display:none}
+  #caption{min-height:84px}
+}
+@media (max-height:520px){ #caption{min-height:0} #text,#note{display:none} body{gap:6px} }
+@media (prefers-reduced-motion:reduce){ #device{transition:none} }
+</style>
+</head>
+<body>
+<header>
+  <b>MonitoringDisplay</b>
+  <div class="langs"><button type="button" data-lang="ru">RU</button><button type="button" data-lang="en">EN</button></div>
+  <a href="https://github.com/Wa1den/MonitoringDisplay">GitHub</a>
+  <a id="download" href="https://github.com/Wa1den/MonitoringDisplay/releases/latest">Download</a>
+</header>
+<main id="stage">
+  <button type="button" class="arrow" id="prev"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div id="device" class="off"><iframe id="panel" tabindex="-1"></iframe></div>
+  <button type="button" class="arrow" id="next"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+</main>
+<section id="caption" aria-live="polite"><h1 id="title"></h1><p id="text"></p><p id="note"></p></section>
+<nav id="pager"></nav>
+<script src="strings.js"></script>
+<script type="module" src="demo.js"></script>
+</body>
+</html>

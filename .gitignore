@@ -3,6 +3,9 @@ bin/
 obj/
 dist/
 
+# собранное демо
+demo/out/
+
 # заметки для Claude Code, живут вне репозитория
 CLAUDE.md
 
