@@ -407,11 +407,6 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
   .fpsBig{flex-direction:row;align-items:baseline;gap:24px}
   .card .game .stats{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:14px}
 }
-/* огромная игра на 9:16 почти квадратная, и пять показателей справа от FPS не помещаются */
-@container (aspect-ratio < 1.5) and (min-height: 600px){
-  .k-F:not(.narrow) .game{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);gap:20px 0}
-  .k-F:not(.narrow) .fpsBig{flex-direction:row;align-items:baseline;justify-content:flex-start;gap:24px}
-}
 /* суженная игра в высоком месте (большой экран): слева FPS и под ним 1 % low, справа оба
    графика с подписями вместо показателей */
 .lowBig{display:none}
@@ -425,6 +420,22 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
   .dualOpt .lowBig{display:flex;flex-direction:column;margin-top:44px}
   .game .fpsBig .lowBig b{font-size:110px;font-weight:300;line-height:.9;width:auto}
   .game .fpsBig .lowBig span{font-size:36px;margin-top:12px}
+}
+
+/* огромная игра на 9:16 почти квадратная: слева FPS и под ним 1 % low, справа остальные
+   показатели два на два, график внизу во всю ширину */
+@container (aspect-ratio < 1.5) and (min-height: 600px){
+  .k-F:not(.narrow) .game{grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:14px 70px}
+  .k-F:not(.narrow) .right{display:contents}
+  .k-F:not(.narrow) .fpsBig b{font-size:230px}
+  .k-F:not(.narrow) .fpsBig span{font-size:42px;margin-top:14px}
+  .k-F:not(.narrow) .lowBig{display:flex;flex-direction:column;margin-top:22px}
+  .k-F:not(.narrow) .game .stats{grid-template-columns:1fr 1fr;align-content:space-evenly}
+  .k-F:not(.narrow) .game .stats > div:first-child{display:none}
+  .k-F:not(.narrow) .game .v{font-size:92px}
+  .k-F:not(.narrow) .game .plot{grid-column:1/-1}
+  .k-F:not(.narrow) .fpsBig .lowBig b{font-size:110px;font-weight:300;line-height:.9;width:auto}
+  .k-F:not(.narrow) .fpsBig .lowBig span{font-size:36px;margin-top:8px}
 }
 
 /* высокое малое место (большой экран, около 555×577): у CPU и GPU под кольцом оба графика друг
