@@ -153,12 +153,17 @@ export class Computer {
   }
 }
 
-/// Кадр спектра: удар по басам примерно два раза в секунду, верха тише и мельче.
+let bars = null;
+
+/// Кадр спектра: басы мягко качаются примерно раз в секунду, верха тише. Полосы догоняют цель
+/// постепенно: от басов зависит яркость пятна за плеером, и резкий удар выглядел бы вспышкой.
 export function spectrum(t){
-  const beat = Math.exp(-((t * 1.9) % 1) * 4.5);
-  return Array.from({length: EQ_BANDS}, (_, i) => {
+  const sway = .5 + .5 * Math.sin(t * 5.6);
+  const goal = Array.from({length: EQ_BANDS}, (_, i) => {
     const low = 1 - i / EQ_BANDS;
-    const wave = Math.sin(t * 2.1 + i * .55) * 12 + Math.sin(t * 5.3 + i * 1.7) * 8;
-    return Math.round(clamp(20 + low * 34 + beat * 42 * low * low + wave + rnd(-3, 3), 4, 100));
+    const wave = Math.sin(t * 1.3 + i * .55) * 9 + Math.sin(t * 2.9 + i * 1.7) * 6;
+    return clamp(18 + low * 36 + sway * 12 * low * low + wave, 4, 100);
   });
+  bars = bars ? bars.map((v, i) => v + (goal[i] - v) * .2) : goal;
+  return bars.map(v => Math.round(v * 10) / 10);
 }
