@@ -213,6 +213,21 @@ public static class Native
         return false;
     }
 
+    /// <summary>Whether <paramref name="other"/> lies above <paramref name="hwnd"/> in the z-order.</summary>
+    public static bool IsAbove(IntPtr other, IntPtr hwnd)
+    {
+        for (IntPtr h = GetWindow(hwnd, 3 /* GW_HWNDPREV */); h != IntPtr.Zero; h = GetWindow(h, 3))
+            if (h == other) return true;
+        return false;
+    }
+
+    /// <summary>The screen the window stands on, by the larger part of it.</summary>
+    public static IntPtr ScreenOf(IntPtr hwnd) => MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */);
+
+    /// <summary>Lets another process bring its window forward; -1 is any process.</summary>
+    [DllImport("user32.dll")]
+    public static extern bool AllowSetForegroundWindow(int pid);
+
     [DllImport("user32.dll")]
     public static extern bool ReleaseCapture();
 

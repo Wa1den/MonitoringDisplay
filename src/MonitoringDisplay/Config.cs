@@ -73,6 +73,10 @@ public sealed class Config
     /// <summary>City for Open-Meteo; empty hides the weather.</summary>
     public string WeatherCity { get; set; } = "";
 
+    /// <summary>Coordinates of the city picked from the search; empty for a name typed before 0.15.1, which is looked up.</summary>
+    public double? WeatherLat { get; set; }
+    public double? WeatherLon { get; set; }
+
     /// <summary>
     /// Drive letter to AIDA64 temperature sensor, e.g. "C" → "THDD2", for disks the automatic
     /// matching cannot tell apart: two drives of one model differ only by serial, and Windows
@@ -80,9 +84,9 @@ public sealed class Config
     /// </summary>
     public Dictionary<string, string> DiskSensors { get; set; } = new();
 
-    /// <summary>The header shows the charge HeadsetSwitch and MouseKeep share, a dash while they do not run.</summary>
-    public bool BatteryHeadset { get; set; } = true;
-    public bool BatteryMouse { get; set; } = true;
+    /// <summary>The header shows the charge HeadsetSwitch and MouseKeep share. Off by default: both are separate programs.</summary>
+    public bool BatteryHeadset { get; set; }
+    public bool BatteryMouse { get; set; }
 
     /// <summary>The headset and the mouse leave the header after 10 s without data, instead of a dash.</summary>
     public bool HideAbsentBatteries { get; set; } = true;
@@ -122,6 +126,12 @@ public sealed class Config
 
     /// <summary>Count WebView2 processes into the program that started them, as Task Manager does; off shows them as one row of their own.</summary>
     public bool ProcsGroupWebView { get; set; } = true;
+
+    /// <summary>Minutes the Claude widget stays forward while a finished task has not been looked at; 0 keeps it until it has been.</summary>
+    public int ClaudeKeepMinutes { get; set; } = 5;
+
+    /// <summary>Sessions that finished before this moment are off the card; set by the button and saved at once.</summary>
+    public DateTime? ClaudeClearedAt { get; set; }
 
     /// <summary>Letters to show, in order; empty shows the fixed drives, at most four.</summary>
     public List<string> Disks { get; set; } = new();
@@ -202,6 +212,7 @@ public sealed class Config
         copy.PanelX = copy.PanelY = null;
         copy.WindowWidth = copy.WindowHeight = 0;
         copy.PanelShown = false;
+        copy.ClaudeClearedAt = null;
         copy.ShowCanvas = false;
         copy.ShowPlaceNumbers = false;
         return JsonSerializer.Serialize(copy) + c.Autostart;
@@ -227,8 +238,17 @@ public sealed class Config
         {
             Log.Write("настройки", "config.json не прочитан, взяты умолчания: " + ex.Message);
         }
-        return new Config();
+        return Fresh();
     }
+
+    /// <summary>
+    /// Settings of a first start: the language is Russian on a Russian Windows and English on any
+    /// other. The default of <see cref="Language"/> itself stays for files without the field.
+    /// </summary>
+    static Config Fresh() => new()
+    {
+        Language = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru" ? "ru" : "en"
+    };
 
     public void Save()
     {

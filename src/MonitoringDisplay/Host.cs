@@ -121,6 +121,9 @@ public sealed class Host : IDisposable
     /// <summary>The panel changed size or proportions: the canvas follows.</summary>
     public event Action? PanelResized;
     public bool PanelOnScreen => _screen != null && _config.PanelShown;
+
+    /// <summary>The panel's window, for the settings window to stay above it on the same screen.</summary>
+    public IntPtr PanelHandle => _window.Handle;
     public int AidaCount => _aida.Values.Count;
     public IReadOnlyDictionary<string, AidaValue> AidaValues => _aida.Values;
 
@@ -185,6 +188,9 @@ public sealed class Host : IDisposable
     /// <summary>Claude sessions and limits, for the Claude page.</summary>
     public IReadOnlyList<ClaudeSession> ClaudeSessions => _claude.Sessions;
     public (ClaudeLimit? FiveHour, ClaudeLimit? Week) ClaudeLimits => (_claude.FiveHour, _claude.Week);
+
+    /// <summary>Takes the finished sessions off the card; the window has just stored the moment.</summary>
+    public void ClearClaude() => _claude.Clear();
 
     /// <summary>AIDA64 disk temperature sensors: id and label, for the drive page.</summary>
     public IReadOnlyList<(string Id, string Label)> DiskSensorChoices() =>
@@ -406,7 +412,8 @@ public sealed class Host : IDisposable
         _media = new MediaSource(() => WidgetOptions.Hold(_config), options.FakeMedia ? DemoCover.Png() : null);
         PanelView.Covers = _media.Cover;
         _ping = new PingSource(() => _config.PingHost);
-        _claude = new ClaudeSource(options.Sandbox ? Path.Combine(Config.Folder, "usage.json") : null);
+        _claude = new ClaudeSource(options.Sandbox ? Path.Combine(Config.Folder, "usage.json") : null,
+                                    () => _config.ClaudeKeepMinutes, () => _config.ClaudeClearedAt);
         _procs = new ProcessSource(() => _config.ProcsGroupWebView, options.FakeProcs);
         PanelView.Icons = _procs.Icon;
         _window = new PanelWindow(config, options.Sandbox, options.PanelDir, options.Sandbox ? options.PanelSize : null, () => Aspect.Ratio);
@@ -552,7 +559,7 @@ public sealed class Host : IDisposable
         if (_config.WeatherCity.Length == 0) return;
 
         _weatherCancel = CancellationTokenSource.CreateLinkedTokenSource(_cancel.Token);
-        _ = WeatherLoop(_config.WeatherCity, _weatherCancel.Token);
+        _ = WeatherLoop(new WeatherSource(_config.WeatherCity, _config.WeatherLat, _config.WeatherLon), _weatherCancel.Token);
     }
 
     void OnDisplaysChanged(object? sender, EventArgs e) =>
@@ -871,9 +878,8 @@ public sealed class Host : IDisposable
         return ("demo", _started.ToUniversalTime(), fps, fps * .74, frames);
     }
 
-    async Task WeatherLoop(string city, CancellationToken token)
+    async Task WeatherLoop(WeatherSource source, CancellationToken token)
     {
-        var source = new WeatherSource(city);
         while (!token.IsCancellationRequested)
         {
             var wait = TimeSpan.FromMinutes(10);
@@ -883,7 +889,7 @@ public sealed class Host : IDisposable
                 if (token.IsCancellationRequested) return;
                 _weather = w;
                 _weatherError = null;
-                _weatherPlace = source.ResolvedName ?? city;
+                _weatherPlace = source.ResolvedName;
                 _weatherTime = DateTime.Now;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)

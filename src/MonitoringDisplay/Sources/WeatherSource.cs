@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
@@ -13,6 +14,9 @@ public sealed record Weather(double Temp, double Feels, string TextKey, int Code
 {
     public string Text => TextKey.Length > 0 ? MonitoringDisplay.Text.Loc.T(TextKey) : MonitoringDisplay.Text.Loc.T("weather.code", Code);
 }
+
+/// <summary>A place from the directory: name, region and country in one line.</summary>
+public sealed record Place(string Title, double Lat, double Lon);
 
 /// <summary>
 /// Weather from Open-Meteo, as in MiniDisplay: no key, no account. The city is resolved to
@@ -42,10 +46,15 @@ public sealed class WeatherSource
     readonly string _city;
     (double Lat, double Lon)? _coords;
 
-    /// <summary>The place Open-Meteo found for the city, to check it found the right one.</summary>
-    public string? ResolvedName { get; private set; }
+    /// <summary>The place the weather is for, to check the right one was found.</summary>
+    public string ResolvedName { get; private set; }
 
-    public WeatherSource(string city) => _city = city;
+    /// <summary>A city picked from the search has its coordinates; a bare name is looked up on the first request.</summary>
+    public WeatherSource(string city, double? lat, double? lon)
+    {
+        _city = ResolvedName = city;
+        if (lat is { } la && lon is { } lo) _coords = (la, lo);
+    }
 
     public async Task<Weather> FetchAsync(CancellationToken token)
     {
@@ -69,18 +78,29 @@ public sealed class WeatherSource
 
     async Task<(double, double)> GeocodeAsync(CancellationToken token)
     {
+        var top = (await SearchAsync(_city, 1, token)).FirstOrDefault()
+                  ?? throw new InvalidOperationException(MonitoringDisplay.Text.Loc.T("weather.notfound", _city));
+        ResolvedName = top.Title;
+        Log.Write("погода", $"{_city}: {top.Title}, {top.Lat}, {top.Lon}");
+        return (top.Lat, top.Lon);
+    }
+
+    /// <summary>
+    /// Places whose name starts like the query, the most populous first as the directory gives
+    /// them. One letter finds nothing there, two only an exact name.
+    /// </summary>
+    public static async Task<IReadOnlyList<Place>> SearchAsync(string query, int count, CancellationToken token)
+    {
         // название места приходит на языке программы, если справочник его знает
         string lang = MonitoringDisplay.Text.Loc.Language is "ru" or "en" ? "&language=" + MonitoringDisplay.Text.Loc.Language : "";
-        string url = $"{GeocodeUrl}?name={Uri.EscapeDataString(_city)}&count=1{lang}";
+        string url = $"{GeocodeUrl}?name={Uri.EscapeDataString(query)}&count={count}{lang}";
         using var doc = JsonDocument.Parse(await Http.GetStringAsync(url, token));
-        if (!doc.RootElement.TryGetProperty("results", out var results) || results.GetArrayLength() == 0)
-            throw new InvalidOperationException(MonitoringDisplay.Text.Loc.T("weather.notfound", _city));
+        if (!doc.RootElement.TryGetProperty("results", out var results)) return Array.Empty<Place>();
 
-        var top = results[0];
-        string country = top.TryGetProperty("country", out var c) ? ", " + c.GetString() : "";
-        ResolvedName = top.GetProperty("name").GetString() + country;
-        Log.Write("погода", $"{_city}: {top.GetProperty("name").GetString()}, {top.GetProperty("latitude").GetDouble()}, {top.GetProperty("longitude").GetDouble()}");
-        return (top.GetProperty("latitude").GetDouble(), top.GetProperty("longitude").GetDouble());
+        static string Str(JsonElement e, string key) => e.TryGetProperty(key, out var v) ? v.GetString() ?? "" : "";
+        return results.EnumerateArray().Select(r => new Place(
+            string.Join(", ", new[] { Str(r, "name"), Str(r, "admin1"), Str(r, "country") }.Where(s => s.Length > 0).Distinct()),
+            r.GetProperty("latitude").GetDouble(), r.GetProperty("longitude").GetDouble())).ToList();
     }
 
     static string Num(double v) => v.ToString(CultureInfo.InvariantCulture);

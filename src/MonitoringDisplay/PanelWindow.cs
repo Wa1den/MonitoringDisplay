@@ -36,6 +36,9 @@ public sealed class PanelWindow : Window
 
     public PanelView View { get; private set; }
 
+    /// <summary>The window handle; zero until the panel has been shown.</summary>
+    public IntPtr Handle => _hwnd;
+
     /// <summary>A new copy of the page in place of one whose browser died; the old one is disposed.</summary>
     public PanelView RecreateView()
     {
