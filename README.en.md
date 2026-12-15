@@ -2,24 +2,50 @@
 
 *[Русский](README.md)*
 
+[![Web demo](https://img.shields.io/badge/Web_demo-open-3987e5?style=for-the-badge)](https://wa1den.github.io/MonitoringDisplay/?lang=en)
 [![Donate](https://img.shields.io/badge/Donate-Tribute-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)](https://web.tribute.tg/d/WaG)
 
-A monitoring panel for a secondary monitor, full screen or in a window. A ready build is on the
-[releases](https://github.com/Wa1den/MonitoringDisplay/releases) page.
+A monitoring panel for a secondary monitor, full screen or in a window: hardware, game, music,
+network, processes, Claude Code limits, weather and device charge.
 
-On one screen: CPU and GPU temperatures and load with charts, memory, disks, network, the
-programs that load the processor the most, the current track, Claude Code limits, weather and
-the charge of headphones, mouse and gamepad.
-Start a game and the panel switches to the game screen: FPS, frame time chart, 1 % low.
+**[Open the web demo](https://wa1den.github.io/MonitoringDisplay/?lang=en)**: a live panel in the browser, ten example layouts.
+A ready build is on the [releases](https://github.com/Wa1den/MonitoringDisplay/releases) page.
 
-![Main screen](docs/panel-en.png)
+[![Main screen](docs/panel-en.png)](https://wa1den.github.io/MonitoringDisplay/?lang=en)
+
+## Widgets
+
+Nine widgets, each with a large and a small view; four also have an extra large one across the
+full width of the panel.
+
+| Widget | Shows | Extra large | Conditional |
+| --- | --- | :---: | --- |
+| **CPU** | temperature in a ring, load, clock, power, fan, second temperature (CCD), load or temperature chart | | |
+| **GPU** | the same for the graphics card, the second temperature is the hotspot | | |
+| **Memory** | RAM and video memory in use, module temperature, a chart of choice | | |
+| **Storage** | free space, fill and temperature of every drive | | |
+| **Network** | download and upload with a chart, ping to a set address | | traffic above a threshold |
+| **Processes** | the programs that load the processor or hold memory the most; the processes of one program are summed | yes | processor load above a threshold |
+| **Game** | FPS, 1 % low, frame time, GPU load, frame time or FPS chart | yes | |
+| **Player** | the track from system media sessions: cover, artist, position, equaliser in the colour of the cover | yes | music is playing |
+| **Claude** | Claude Code limits for 5 hours and the week, sessions and their status | yes | a task is running, or a finished one has not been viewed |
+
+A conditional widget takes the place of the main one for a while, the other cards stay where
+they are. One place can have up to three of them.
+
+The header above the widgets holds the date, time, weather and the charge of headphones, mouse,
+gamepad and other devices.
+
+Each widget has its own settings section: colour, chart, scale, thresholds, value sources.
+
+## Layout
+
+There are two screens, main and game: when a game starts, the panel switches to the game one.
+Each gets its own grid of extra large, large and small places.
 
 ![Panel during a game](docs/panel-game-en.png)
 
-## Screen shapes
-
-The panel is laid out for screens of five shapes. The aspect ratio is chosen in the Panel
-section; "auto" takes the one closest to the screen:
+There are grids for screens of five shapes; "auto" takes the one closest to the screen:
 
 | Shape | Reference scene | Example screen |
 | --- | --- | --- |
@@ -32,60 +58,13 @@ section; "auto" takes the one closest to the screen:
 The panel is drawn on the reference scene and scaled to fill the screen. The font size on top
 of that is adjustable from 50 to 120 %.
 
-![Large screen 2560×1440](docs/format-big-en.png)
-
-![4:1 bar](docs/format-4x1-en.png)
-
-<p>
-  <img src="docs/format-9x16-en.png" width="360" alt="9:16 screen">
-  <img src="docs/format-1x4-en.png" width="160" alt="1:4 bar">
-</p>
-
-## Layout
-
-Two screens, main and game, each with its own grid from the list for the chosen shape. Places
-in a grid come in three sizes: extra large across the full width, large and small. Each place
-holds a widget. Up to three conditional widgets can be added to it: the player while music is
-playing, Claude while a task is running, the network while traffic is above a threshold, the
-process top while processor load is above a threshold. Such a widget takes the place of the
-main one, the other cards stay where they are.
-
-A 16:9 grid with an extra large place and three small ones, the process top in the extra large
-place:
-
-![Grid "1-3"](docs/layout-1-3-en.png)
-
-Six small places:
-
-![Grid "3-3"](docs/layout-3-3-en.png)
-
-![Panel with the player](docs/panel-player-en.png)
+## Settings
 
 ![Settings window](docs/settings-en.png)
 
 The right side of the settings window holds a live copy of the panel: click a card and choose
-what goes in it. The numbers on the cards match the place numbers in the Layout section. Each
-widget has its own section: colour, chart, scale, value sources. The panel takes the whole
-selected screen or sits in a window on top of other windows.
-
-## Widgets
-
-Every widget has a large and a small view; the game, the player, Claude and the process top also
-have an extra large one.
-
-| Widget | Shows |
-| --- | --- |
-| CPU | temperature in a ring, load, clock, power, fan, second temperature (CCD), load or temperature chart |
-| GPU | the same for the graphics card, the second temperature is the hotspot |
-| Memory | RAM and video memory in use, module temperature, a chart of choice |
-| Storage | free space, fill and temperature of every drive |
-| Network | download and upload with a chart, ping to a set address |
-| Processes | the programs that load the processor or hold memory the most; the processes of one program are summed |
-| Game | FPS, 1 % low, frame time, GPU load, frame time or FPS chart |
-| Player | the track from system media sessions: cover, artist, position, equaliser |
-| Claude | Claude Code limits for 5 hours and the week, sessions and their status |
-
-The header above the widgets holds the date, time, weather and device charge.
+what goes in it. The numbers on the cards match the place numbers in the Layout section. The
+panel takes the whole selected screen or sits in a window on top of other windows.
 
 ## Data sources
 
