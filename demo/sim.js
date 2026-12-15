@@ -153,17 +153,38 @@ export class Computer {
   }
 }
 
-let bars = null;
+const BEAT = .53, GLOW_BANDS = 4;
+const bars = Array(EQ_BANDS).fill(20), hits = Array(EQ_BANDS).fill(0);
+let last = 0, step = -1, glow = 45;
 
-/// Кадр спектра: басы мягко качаются примерно раз в секунду, верха тише. Полосы догоняют цель
-/// постепенно: от басов зависит яркость пятна за плеером, и резкий удар выглядел бы вспышкой.
+/// Удар с центром в полосе at: соседние полосы подскакивают слабее.
+function hit(at, width, power){
+  for (let i = 0; i < EQ_BANDS; i++)
+    hits[i] = Math.max(hits[i], power * rnd(.75, 1) * Math.exp(-(((i - at) / width) ** 2)));
+}
+
+/// Кадр спектра: бочка на каждую долю, малый барабан через одну, тарелки и ноты между ними.
+/// Полоса взлетает сразу и опадает плавно. От среднего нижних полос зависит яркость пятна за
+/// плеером, поэтому оно меняется медленно, а сами полосы прыгают относительно него.
 export function spectrum(t){
-  const sway = .5 + .5 * Math.sin(t * 5.6);
-  const goal = Array.from({length: EQ_BANDS}, (_, i) => {
-    const low = 1 - i / EQ_BANDS;
-    const wave = Math.sin(t * 1.3 + i * .55) * 9 + Math.sin(t * 2.9 + i * 1.7) * 6;
-    return clamp(18 + low * 36 + sway * 12 * low * low + wave, 4, 100);
-  });
-  bars = bars ? bars.map((v, i) => v + (goal[i] - v) * .2) : goal;
-  return bars.map(v => Math.round(v * 10) / 10);
+  const dt = clamp(t - last, 0, .1);
+  last = t;
+  const now = Math.floor(t / (BEAT / 4));
+  if (now !== step){
+    step = now;
+    const part = now % 8;
+    if (part % 4 === 0) hit(rnd(.5, 2.5), 1.8, 48);
+    if (part === 4) hit(12, 5, 36);
+    if (part % 2 === 0) hit(rnd(21, 26), 3, rnd(14, 28));
+    if (Math.random() < .65) hit(rnd(4, 19), 1.3, rnd(18, 42));
+  }
+  for (let i = 0; i < EQ_BANDS; i++){
+    const base = 34 - 22 * i / EQ_BANDS + Math.sin(t * .9 + i * .6) * 5;
+    const goal = base + hits[i] + rnd(-2, 2);
+    bars[i] += (goal - bars[i]) * (1 - Math.exp(-dt / (goal > bars[i] ? .025 : .09)));
+    hits[i] *= Math.exp(-dt / .16);
+  }
+  const mean = bars.slice(0, GLOW_BANDS).reduce((s, v) => s + v, 0) / GLOW_BANDS;
+  glow += (mean - glow) * (1 - Math.exp(-dt / .9));
+  return bars.map((v, i) => Math.round(clamp(i < GLOW_BANDS ? v + glow - mean : v, 3, 100) * 10) / 10);
 }
