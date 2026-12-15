@@ -4,9 +4,11 @@ import {VARIANTS, widgets} from './variants.js';
 const PANEL = window.PANEL_STRINGS;   // подписи панели из Loc.cs, кладёт build.py
 const UI = {
   ru: {title: 'MonitoringDisplay: живое демо', download: 'Скачать', prev: 'Предыдущий вариант', next: 'Следующий вариант', pager: 'Варианты панели',
-    note: 'Это примеры раскладок и размещения виджетов на них.', panel: 'Панель мониторинга'},
+    note: 'Это примеры раскладок и размещения виджетов на них.', panel: 'Панель мониторинга',
+    full: 'На весь экран', fullTip: 'Показать раскладку на весь экран', exit: 'Выйти из полного экрана'},
   en: {title: 'MonitoringDisplay: live demo', download: 'Download', prev: 'Previous variant', next: 'Next variant', pager: 'Panel variants',
-    note: 'These are examples of layouts and of widgets placed on them.', panel: 'Monitoring panel'},
+    note: 'These are examples of layouts and of widgets placed on them.', panel: 'Monitoring panel',
+    full: 'Full screen', fullTip: 'Show this layout on the whole screen', exit: 'Leave full screen'},
 };
 
 const $ = id => document.getElementById(id);
@@ -40,9 +42,18 @@ function send(full){
     W: widgets(v.colors, v.options), FX: {glow: true, spot: true, eq: !still.matches}});
 }
 
+const isFull = () => document.body.classList.contains('full');
+
 /// Панель вписывается в свободное место; страница внутри сама подгоняет сцену под размер кадра.
+/// Во весь экран она занимает его целиком, как в программе. Раскладка другой формы, например
+/// 9:16 на широком мониторе, остаётся в своих пропорциях.
 function fit(){
-  const g = VARIANTS[at].grid, k = Math.min(stage.clientWidth / g.w, stage.clientHeight / g.h);
+  const g = VARIANTS[at].grid, w = stage.clientWidth, h = stage.clientHeight, k = Math.min(w / g.w, h / g.h);
+  if (isFull() && Math.abs(Math.log(w / h / (g.w / g.h))) < Math.log(1.5)){
+    device.style.width = w + 'px';
+    device.style.height = h + 'px';
+    return;
+  }
   device.style.width = Math.floor(g.w * k) + 'px';
   device.style.height = Math.floor(g.h * k) + 'px';
 }
@@ -57,6 +68,9 @@ function caption(){
   $('download').textContent = ui.download;
   $('prev').ariaLabel = $('prev').title = ui.prev;
   $('next').ariaLabel = $('next').title = ui.next;
+  $('full').lastElementChild.textContent = ui.full;
+  $('full').ariaLabel = $('full').title = ui.fullTip;
+  $('exit').ariaLabel = $('exit').title = ui.exit;
   pager.ariaLabel = ui.pager;
   frame.title = ui.panel + ': ' + v.title[lang];
   document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));
@@ -103,8 +117,39 @@ addEventListener('keydown', e => {
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   if (e.key === 'ArrowLeft') go(at - 1);
   else if (e.key === 'ArrowRight') go(at + 1);
+  else if (e.key === 'Escape' && isFull()) leave();
 });
 addEventListener('hashchange', () => { const i = VARIANTS.findIndex(v => '#' + v.id === location.hash); if (i >= 0 && i !== at) go(i); });
+
+let sleep = 0;
+function wake(){
+  document.body.classList.add('awake');
+  clearTimeout(sleep);
+  sleep = setTimeout(() => document.body.classList.remove('awake'), 2500);
+}
+
+/// Если браузер не даёт полный экран, как Safari на iPhone, панель занимает всю страницу.
+function enter(){
+  document.body.classList.add('full');
+  wake();
+  fit();
+  document.documentElement.requestFullscreen?.().catch(() => {});
+}
+
+function leave(){
+  if (!isFull()) return;
+  document.body.classList.remove('full', 'awake');
+  clearTimeout(sleep);
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  fit();
+  reveal('auto');
+  $('full').focus({preventScroll: true});
+}
+
+$('full').onclick = enter;
+$('exit').onclick = leave;
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) leave(); });
+for (const type of ['pointermove', 'pointerdown']) addEventListener(type, () => { if (isFull()) wake(); });
 
 // перелистывание пальцем: поверх кадра лежит прозрачный слой, сам кадр касаний не отдаёт
 let start = null;
