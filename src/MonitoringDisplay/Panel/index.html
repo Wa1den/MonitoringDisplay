@@ -52,6 +52,12 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 [data-header="stack"] .wx{grid-area:wx;max-width:100%}
 [data-header="stack"] .bats{grid-area:bats;margin-left:0;gap:10px 18px;flex-wrap:wrap}
 
+/* части шапки, выключенные в настройках. В две строки сосед по столбцу занимает обе */
+.no-date .date,.no-clock .clock,.no-header #top{display:none}
+.no-date[data-header="two"] .wx,.no-clock[data-header="two"] .bats{grid-row:1/3;align-self:center}
+.no-wx[data-header="two"] .date,.no-bats[data-header="two"] .clock{grid-row:1/3;align-self:center}
+.no-header #stage{padding-top:24px}
+
 /* сетка: колонки и ряды присылает программа (G), у 16:9 по умолчанию два ряда по шесть колонок */
 #grid{display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:1fr 1fr;gap:16px;min-height:0}
 
@@ -73,6 +79,9 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .gv{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .gv .n{font-weight:300;line-height:.9;position:relative;top:-.06em}
 .gv .sv{position:absolute;left:0;right:0;text-align:center;top:calc(50% + 64px)}
+/* у плагина число в кольце берёт размер от кольца */
+.plugin .gauge{width:210px;height:210px;container-type:size}
+.plugin .gv .n{font-size:45cqmin}
 .gv .sk{font-size:34px;color:var(--t3);margin-top:8px}
 .gv .sv{font-size:52px;color:var(--t2);line-height:1.05}
 
@@ -811,7 +820,7 @@ const EN = {locale: 'en-GB', player: 'Player', paused: '{0} · paused', nothing:
   gb: 'GB', kbs: 'KB/s', mbs: 'MB/s', ago30s: '−30 s', ago5m: '−5 min', drag: 'Drag the panel with the mouse',
   load: 'Load', temp: 'Temperature', fps: 'FPS', frametime: 'Frame time', download: 'Download', upload: 'Upload',
   procs: 'Processes', mem: 'Memory', mb: 'MB', weather: 'Weather', 'wx.feels': 'Feels like {0}', 'wx.wind': '{0} m/s',
-  'wx.hum': 'humidity {0}%', 'wx.sun': 'sunrise {0} · sunset {1}', 'wx.nocity': 'No city set', 'wx.nodata': 'No data'};
+  'wx.hum': 'humidity {0}%', 'wx.sun': 'sunrise {0} · sunset {1}', 'wx.nocity': 'No city set', 'wx.nodata': 'No data', 'plugin.off': 'Plugin is off'};
 const tr = (k, ...a) => (TR[k] ?? EN[k] ?? k).replace(/\{(\d)\}/g, (_, i) => a[+i]);
 
 /// Новый словарь: подписи шаблонов переписываются, и раскладка строится заново из них.
@@ -841,11 +850,70 @@ const val = k => {
 const fmt = (v, d) => v == null || Number.isNaN(v) ? '—' : nf(d || 0).format(v);
 const C = 2 * Math.PI * 84, ARC = C * .75;
 
-document.querySelectorAll('#pool [data-gauge]').forEach(g => {
+function ring(g){
   const w = g.dataset.stroke || 14, c = `cx="100" cy="100" r="84" stroke-width="${w}" stroke-linecap="round" transform="rotate(135 100 100)"`;
   const glow = `cx="100" cy="100" r="84" stroke-width="${+w + 10}" stroke-linecap="round" transform="rotate(135 100 100)"`;
   g.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 200 200"><circle class="tr" ${c} stroke-dasharray="${ARC} ${C}"/><circle class="glow" ${glow} filter="url(#glowBlur)" stroke-dasharray="0 ${C}"/><circle class="val" ${c} stroke-dasharray="0 ${C}"/></svg>`);
-});
+}
+document.querySelectorAll('#pool [data-gauge]').forEach(ring);
+
+// Виджеты плагинов: {имя: {html по размерам, css, script}}. Имя — «плагин/виджет», под ним же
+// лежат значения в S, цвет в W и ряды графиков в H.
+let X = {};
+const pluginStyle = document.head.appendChild(document.createElement('style'));
+const broken = new Set();
+
+/// Ошибка скрипта плагина показывается в окне рядом с плагином, по разу на виджет.
+function pluginError(id, e){
+  console.error(id, e);
+  if (broken.has(id)) return;
+  broken.add(id);
+  if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage(JSON.stringify({plugin: id, error: String(e && e.message || e)}));
+}
+
+function setPlugins(x){
+  X = x;
+  broken.clear();
+  pluginStyle.textContent = Object.entries(X).map(([id, w]) => `.card[data-w="${id}"]{${w.css || ''}}`).join('\n');
+  for (const id in X){
+    X[id].run = null;
+    if (X[id].script) try { X[id].run = new Function('card', 'values', 'size', X[id].script); } catch (e){ pluginError(id, e); }
+  }
+  shown = '';
+}
+
+/// Карточка виджета плагина. Ключ без точки — значение самого виджета, с точкой — программы.
+function pluginCard(id, kind){
+  const el = document.createElement('section'), w = X[id];
+  el.className = 'card plugin';
+  el.dataset.w = id;
+  if (!w){ el.innerHTML = `<div class="hd"><span class="sub">${esc(tr('plugin.off'))}</span></div>`; return el; }
+  el.innerHTML = w.html[kind] || '';
+  const key = k => k.split(',').map(x => x.includes('.') ? x : id + '.' + x).join(',');
+  for (const a of ['v', 't', 'gauge', 'chart', 'bar'])
+    el.querySelectorAll(`[data-${a}]`).forEach(e => e.dataset[a] = key(e.dataset[a]));
+  el.querySelectorAll('[data-chart]').forEach(e => {
+    const d = e.dataset;
+    d.min ??= 0; d.max ??= 'auto'; d.grid ??= d.max === 'auto' ? 'auto' : `${d.min},${d.max}`;
+    if (!('axis' in d)) d.noy = '';
+  });
+  el.querySelectorAll('[data-gauge]').forEach(ring);
+  if (W[id]) el.style.setProperty('--c', W[id].color);
+  return el;
+}
+
+function renderPlugins(){
+  for (const el of grid.querySelectorAll('.card.plugin')){
+    const id = el.dataset.w, w = X[id];
+    if (!w) continue;
+    el.querySelectorAll('[data-bar]').forEach(e => {
+      const v = val(e.dataset.bar), min = +e.dataset.min || 0, max = +(e.dataset.max || 100);
+      e.style.width = v == null ? 0 : Math.min(100, Math.max(0, (v - min) / (max - min) * 100)) + '%';
+    });
+    if (w.run && !broken.has(id))
+      try { w.run(el, S[id] || {}, el.classList.contains('k-F') ? 'F' : el.classList.contains('k-W') ? 'W' : 'S'); } catch (e){ pluginError(id, e); }
+  }
+}
 
 /// Точки графика как [место, значение], место — в исходных точках окна из n, правый край n − 1.
 ///
@@ -979,17 +1047,20 @@ function weatherIcon(w){
   }
 }
 
+/// Показывать ли часть шапки; без настроек (демо) показывается всё.
+const headerPart = k => !G.hd || G.hd[k];
+
 function renderHeader(){
   const w = S.weather, wx = document.getElementById('wx');
   // погода карточкой на этом экране: в шапке она была бы второй раз
-  wx.hidden = !w || !!grid.querySelector('.card[data-w="weather"]');
+  wx.hidden = !w || !headerPart('wx') || !!grid.querySelector('.card[data-w="weather"]');
   if (w){
     putHtml(document.getElementById('wxIcon'), weatherIcon(w));
     put(document.getElementById('wxT'), fmt(w.temp).replace('-', '−') + '°');
   }
 
   // заряд: список от программы, у каждого устройства значок по виду; разметка меняется, только если изменилась
-  const bats = Array.isArray(S.bats) ? S.bats : [];
+  const bats = Array.isArray(S.bats) && headerPart('bats') ? S.bats : [];
   putHtml(document.getElementById('bats'), bats.map(b => {
     const low = b.p != null && b.p > 0 && b.p < (S.batLow || 20);
     return `<div class="bat${low ? ' low' : ''}${b.p == null ? ' nodata' : ''}" data-tip="bat.${BAT_ICONS[b.k] ? b.k : 'device'}">${BAT_ICONS[b.k] || BAT_ICONS.device}` +
@@ -1273,6 +1344,7 @@ function renderCards(){
   renderPlayer();
   renderProcs();
   renderWeather();
+  renderPlugins();
 
   // скорость приходит в КБ/с; от тысячи — в МБ/с с одним знаком
   const rate = kb => kb == null ? ['—', ''] : kb >= 1000 ? [nf(1).format(kb / 1024), tr('mbs')] : [nf(0).format(kb), tr('kbs')];
@@ -1513,8 +1585,7 @@ function layout(){
   p.slots.forEach(slot => {
     const i = slot.index;
     const tpl = document.querySelector(`#pool [data-w="${slot.id}"]`);
-    const el = tpl ? tpl.cloneNode(true) : document.createElement('section');
-    if (!tpl) el.className = 'card';
+    const el = tpl ? tpl.cloneNode(true) : pluginCard(slot.id, slot.kind);
     el.style.gridColumn = `span ${slot.span}`;
     if (slot.rows > 1) el.style.gridRow = `span ${slot.rows}`;
     el.dataset.slot = i;
@@ -1661,7 +1732,7 @@ function fitHeader(){
   const date = w => { const s = d.toLocaleDateString(locale, {weekday: w, day: 'numeric', month: 'long'}); return s.charAt(0).toUpperCase() + s.slice(1); };
   const el = document.getElementById('date'), top = document.getElementById('top'), wxD = document.getElementById('wxD');
   const full = date('long');
-  const text = S.weather ? S.weather.text || '' : '';
+  const text = S.weather && headerPart('text') ? S.weather.text || '' : '';
   const key = [G.header, full, text, document.getElementById('wx').hidden, document.getElementById('bats')._html, document.getElementById('clock').textContent].join('|');
   if (key === headerFor) return;
   headerFor = key;
@@ -1694,6 +1765,7 @@ function textWidth(el, text){
 function onMessage(m){
   if (m.eq){ drawEq(m.eq); return; }
   if (m.T){ TR = m.T; applyStrings(); return; }
+  if (m.X){ setPlugins(m.X); return; }
   if (m.hist){ H = m.hist; return; }
   if (m.s) S = m.s;
   if (m.L) L = m.L;
@@ -1716,7 +1788,7 @@ function onMessage(m){
 /// изменились окно, сетка или масштаб.
 function fit(){
   const g = G.screens[screenNow()] || G.screens.main;
-  const key = [innerWidth, innerHeight, G.zoom, G.header, g.w, g.h, g.cols, g.rows].join('|');
+  const key = [innerWidth, innerHeight, G.zoom, G.header, JSON.stringify(G.hd), g.w, g.h, g.cols, g.rows].join('|');
   if (key === fitFor) return;
   fitFor = key;
   const stage = document.getElementById('stage');
@@ -1725,6 +1797,9 @@ function fit(){
   stage.style.height = innerHeight / SCALE + 'px';
   stage.style.transform = `scale(${SCALE})`;
   document.body.dataset.header = G.header || 'top';
+  for (const part of ['date', 'wx', 'bats', 'clock']) document.body.classList.toggle('no-' + part, !headerPart(part));
+  document.body.classList.toggle('no-header', !!G.hd && !G.hd.height);
+  stage.style.gridTemplateRows = !G.hd ? '' : G.hd.height ? G.hd.height + 'px 1fr' : '1fr';
   grid.style.gridTemplateColumns = `repeat(${g.cols},minmax(0,1fr))`;
   grid.style.gridTemplateRows = `repeat(${g.rows},minmax(0,1fr))`;
   headerFor = '';

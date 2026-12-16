@@ -47,13 +47,6 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, a) => Log.Write("сбой", a.ExceptionObject?.ToString() ?? "");
         DispatcherUnhandledException += (_, a) => Log.Write("сбой", a.Exception.ToString());
 
-        // одна живая копия настроек на окно и на панель: правки применяются сразу
-        var config = Config.Load();
-        Text.Loc.Configure(Path.Combine(Config.Folder, "lang"));
-        Text.Loc.Load(config.Language);
-        config.Language = Text.Loc.Language;
-        config.PanelLanguage = Text.Loc.Known(config.PanelLanguage, "en");
-
         // у каждой песочницы свой мьютекс: снимки README снимаются в нескольких песочницах сразу,
         // иначе шесть проб по 11 минут шли бы час
         string mutex = sandbox == null ? @"Local\MonitoringDisplaySingleInstance"
@@ -62,6 +55,8 @@ public partial class App : Application
         if (!first)
         {
             Log.Write("запуск", "уже запущена другая копия, эта выходит");
+            Text.Loc.Configure(Path.Combine(Config.Folder, "lang"));
+            Text.Loc.Load(Config.Load().Language);
             if (sandbox == null && !AskToOpen())
                 MessageBox.Show(Text.Loc.T("app.running"), "MonitoringDisplay", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
@@ -69,6 +64,19 @@ public partial class App : Application
         }
 
         base.OnStartup(e);
+
+        // одна живая копия настроек на окно и на панель: правки применяются сразу
+        var plugins = new PluginHost();
+        var config = Config.Load(c =>
+        {
+            Text.Loc.Configure(Path.Combine(Config.Folder, "lang"));
+            Text.Loc.Load(c.Language);
+            PluginHost.Migrate(c);
+            plugins.Scan();
+            plugins.Apply(c.Plugins);
+        });
+        config.Language = Text.Loc.Language;
+        config.PanelLanguage = Text.Loc.Known(config.PanelLanguage, "en");
 
         var options = new RunOptions(
             sandbox != null,
@@ -84,7 +92,7 @@ public partial class App : Application
         if (Arg(e.Args, "--place")?.Split(':') is [var placeScreen, var placeIndex] && int.TryParse(placeIndex, out int placeAt))
             MonitoringDisplay.MainWindow.StartPlace = (placeScreen, placeAt);
 
-        _host = new Host(options, config);
+        _host = new Host(options, config, plugins);
         _window = new MainWindow(config, _host, options.Sandbox,
                                  int.TryParse(Arg(e.Args, "--page"), out int page) ? page : 0,
                                  RuntimeWatch.HasArg(RuntimeWatch.MinimizedArg));

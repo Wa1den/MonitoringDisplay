@@ -25,7 +25,7 @@ public static class Loc
     /// old file would hide a reworded string; a mismatched version rewrites the two built-in
     /// files, added languages are left alone.
     /// </summary>
-    const string Version = "7";
+    const string Version = "8";
 
     const string VersionKey = "_version";
     const string NameKey = "_name";
@@ -227,6 +227,7 @@ public static class Loc
         ("nav.claude", "Claude", "Claude"),
         ("nav.weather", "Погода", "Weather"),
         ("nav.bats", "Заряд", "Batteries"),
+        ("nav.plugins", "Плагины", "Plugins"),
         ("nav.general", "Общее", "General"),
 
         ("title.show", "Показать", "Show"),
@@ -278,6 +279,7 @@ public static class Loc
         ("widget.net", "Сеть", "Network"),
         ("widget.procs", "Топ процессов", "Top processes"),
         ("widget.weather", "Погода", "Weather"),
+        ("widget.missing", "{0} (плагин выключен)", "{0} (plugin is off)"),
         ("cond.weather", "вероятны осадки", "rain or snow is likely"),
         ("cond.claude", "сессия работает или ждёт ответа", "a session works or waits for an answer"),
         ("cond.player", "играет музыка", "music plays"),
@@ -317,6 +319,13 @@ public static class Loc
         ("layout.trigger.none", "нет", "none"),
         ("layout.trigger.item", "{0}, когда {1}", "{0} when {1}"),
 
+        ("header.header", "Шапка", "Header"),
+        ("header.note", "Если выключить всё, виджеты займут место шапки.", "With everything off, the widgets take the header's place."),
+        ("header.date", "Показывать дату", "Show the date"),
+        ("header.weather", "Показывать погоду", "Show the weather"),
+        ("header.text", "Показывать текст прогноза", "Show the weather description"),
+        ("header.charge", "Показывать заряд устройств", "Show device charge"),
+        ("header.clock", "Показывать часы", "Show the clock"),
         ("panel.screen.header", "Экран панели", "Panel screen"),
         ("panel.screen", "Экран", "Screen"),
         ("panel.screen.note", "Экран запоминается по модели. При его отключении панель скрывается, при подключении появляется снова.",
@@ -577,11 +586,24 @@ public static class Loc
 
         ("bats.low", "Порог низкого заряда", "Low charge threshold"),
         ("bats.low.note", "Заряд ниже порога выделяется красным.", "A charge below the threshold is marked red."),
-        ("bats.modules", "Сторонние модули", "Third-party modules"),
-        ("bats.modules.note", "Заряд передают отдельные программы, пока они запущены.", "The charge comes from separate programs while they run."),
-        ("bats.headset", "Наушники (HeadsetSwitch)", "Headset (HeadsetSwitch)"),
-        ("bats.headset.note", "Требуется HeadsetSwitch 1.2.0 или новее.", "Requires HeadsetSwitch 1.2.0 or later."),
-        ("bats.mouse", "Мышь (MouseKeep)", "Mouse (MouseKeep)"),
+        ("bats.plugins", "Устройства плагинов", "Plugin devices"),
+        ("bats.plugins.none", "Включённые плагины не добавляют устройств.", "The plugins that are on add no devices."),
+        ("plugins.note", "DLL плагина или папка с ней кладётся в папку плагинов. Код плагина запускается только после включения.",
+                         "Put the plugin's DLL, or a folder with it, into the plugins folder. A plugin's code runs only once it is switched on."),
+        ("plugins.trust", "Плагин работает с правами программы. Включайте только те, которым доверяете.", "A plugin runs with the program's rights. Switch on only those you trust."),
+        ("plugins.folder", "Папка плагинов", "Plugins folder"),
+        ("plugins.none", "В папке нет плагинов.", "The folder has no plugins."),
+        ("plugins.docs", "Готовые плагины и как написать свой", "Available plugins and how to write one"),
+        ("plugins.widgets", "Виджеты", "Widgets"),
+        ("plugins.devices", "Устройства", "Devices"),
+        ("plugins.grids", "Сетки", "Grids"),
+        ("plugins.color", "Цвет: {0}", "Colour: {0}"),
+        ("plugins.error.empty", "В DLL нет класса плагина.", "The DLL has no plugin class."),
+        ("plugins.error.version", "Плагин собран под версию контракта {0}, программе нужна {1}.", "The plugin is built for contract version {0}, the program needs {1}."),
+        ("plugins.error.id", "Недопустимый Id «{0}»: нужны латинские буквы, цифры и дефис.", "Invalid Id “{0}”: Latin letters, digits and dashes only."),
+        ("plugins.error.twice", "Id «{0}» уже занят.", "The Id “{0}” is already taken."),
+        ("plugins.error.sizes", "У виджета «{0}» не указан ни один размер.", "The widget “{0}” has no sizes."),
+        ("plugins.error.grid", "Сетка «{0}» не подходит, ошибка в {1}.", "The grid “{0}” does not fit, the error is in {1}."),
         ("bats.hide", "Скрывать без данных", "Hide without data"),
         ("bats.hide.note", "Устройство убирается из шапки через 10 секунд без данных. Если выключено, вместо заряда показан прочерк.",
                            "A device leaves the header after 10 seconds without data. When off, a dash is shown instead of the charge."),
@@ -781,6 +803,7 @@ public static class Loc
         ("panel.mbs", "МБ/с", "MB/s"),
         ("panel.ago30s", "−30 с", "−30 s"),
         ("panel.ago5m", "−5 мин", "−5 min"),
+        ("panel.plugin.off", "Плагин выключен", "Plugin is off"),
         ("panel.weather", "Погода", "Weather"),
         // содержимое карточки погоды, на языке программы
         ("panel.wx.feels", "Ощущается {0}", "Feels like {0}"),

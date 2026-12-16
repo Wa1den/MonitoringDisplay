@@ -1,0 +1,73 @@
+# MonitoringDisplay plugins
+
+*[Русский](README.md)*
+
+A plugin is a DLL that adds widgets, devices with a charge and grids to the panel.
+
+## Installing
+
+1. Put the DLL into `%AppData%\MonitoringDisplay\plugins`. A plugin of several files goes there
+   as a folder. The path opens from the Plugins section of the settings.
+2. Switch the plugin on in the same section.
+
+Close the program before replacing a DLL with a newer version: a loaded file is locked.
+
+A `plugins` folder next to the program is read too. A plugin runs with the program's rights, so
+switch on only those you trust.
+
+## Plugins in this folder
+
+| Plugin | Adds |
+| --- | --- |
+| [SharedCharge](SharedCharge) | charge of the headset and the mouse from HeadsetSwitch 1.2.0+ and MouseKeep; the DLL is in the [releases](https://github.com/Wa1den/MonitoringDisplay/releases) |
+| [AirQuality](AirQuality) | an example for authors: an air quality widget of three sizes with Open-Meteo data and two 21:9 grids. The coordinates are set in `%AppData%\MonitoringDisplay\plugin-data\air-quality\settings.json` |
+
+## Writing your own
+
+Requires the .NET 9 SDK. Clone the repository, copy the `AirQuality` folder and rename the
+project, the assembly and the `Id`. To build:
+
+```
+dotnet build plugins/AirQuality -c Release
+```
+
+A plugin is a public class implementing `IPanelPlugin` with a parameterless constructor. All
+members are described in [PluginApi.cs](../src/MonitoringDisplay.Plugins/PluginApi.cs).
+
+### Widget
+
+`IPanelWidget` gives the markup of the card for each size in `Sizes` (`Small`, `Large`,
+`ExtraLarge`) and a `Values` dictionary. The program reads the dictionary once a second and fills
+the card by attributes:
+
+| Attribute | Does |
+| --- | --- |
+| `data-v="key"` | a number, `data-d` sets the decimals |
+| `data-t="key"` | a text |
+| `data-bar="key"` | width of the element from `data-min` to `data-max` |
+| `data-gauge="key"` | a ring with `data-min`, `data-max` and the `data-warn` threshold |
+| `data-chart="key"` | a ten-minute chart with `data-min`, `data-max`, `data-grid`, `data-unit`; `data-axis` turns the scale labels on |
+
+A key without a dot comes from `Values`, one with a dot from the program's own values, such as
+`cpu.temp`. The key of a chart is also listed in `History`.
+
+The card uses the page's classes: `hd` is the heading row, `lbl` the title, `r` the note on the
+right, `gauge`, `gv` and `n` a ring and the number in it, `bar` a bar. The widget's colour is in
+the `--c` variable. Styles from `Css` apply only inside the card, and `@container` rules adapt it
+to a place of another shape. Lists and drawings are done by `Script`, in JavaScript.
+
+Do network requests and other long work on your own thread, like `LoopAsync` in the example:
+the plugin's properties are read on the window's thread.
+
+With `Condition` and `Active` set, the widget can be assigned as a conditional one.
+
+### Device with a charge
+
+`IChargeDevice` gives the name, the kind for the icon and the charge; `Charge` is `null` while
+there is no data. The device appears in the Batteries section, where it can be hidden.
+
+### Grid
+
+`PluginGrid` describes the scene in pixels, the number of columns and rows, and the places in
+order. The proportions can be any. If the program already has them (16:9, 9:16, 4:1, 1:4), the
+grid joins its own ones.

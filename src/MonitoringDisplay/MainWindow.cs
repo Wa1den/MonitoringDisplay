@@ -14,6 +14,7 @@ using System.Windows.Threading;
 
 using MonitoringDisplay.Text;
 using static MonitoringDisplay.Text.Loc;
+using Directory = System.IO.Directory;
 
 namespace MonitoringDisplay;
 
@@ -35,13 +36,14 @@ public sealed partial class MainWindow : Window
     const int PanelSection = 0;
     const int LayoutSection = 1;
     const int BatterySection = 12;
+    const int PluginSection = 13;
     // выше 120 % крупный текст уже не помещается в карточки (проверка пользователя 11.12.2026)
     const double ZoomMax = 120;
     // раздел на каждый виджет панели, между общими «Панель», «Раскладка», «Погода», «Заряд» и «Общее»
     static readonly string[] Sections =
-        { "nav.panel", "nav.layout", "nav.cpu", "nav.gpu", "nav.game", "nav.mem", "nav.disks", "nav.net", "nav.procs", "nav.player", "nav.claude", "nav.weather", "nav.bats", "nav.general" };
+        { "nav.panel", "nav.layout", "nav.cpu", "nav.gpu", "nav.game", "nav.mem", "nav.disks", "nav.net", "nav.procs", "nav.player", "nav.claude", "nav.weather", "nav.bats", "nav.plugins", "nav.general" };
     static readonly string[] Glyphs =
-        { "", "", "", "", "", "", "", "", "", "", "", "", "", "" };
+        { "", "", "", "", "", "", "", "", "", "", "", "", "", "", "" };
 
     readonly Config _settings;
     Config _saved;
@@ -65,7 +67,7 @@ public sealed partial class MainWindow : Window
     ColumnDefinition _canvasColumn = null!;
     Grid _canvasHost = null!;
     PanelView _canvas = null!;
-    TextBlock? _stateGame, _stateMedia, _weatherNow, _stateHeadset, _stateMouse, _stateSessions, _stateLimits;
+    TextBlock? _stateGame, _stateMedia, _weatherNow, _stateSessions, _stateLimits;
     TextBlock _dirtyText = null!;
     Button _applyButton = null!, _cancelButton = null!;
 
@@ -499,6 +501,7 @@ public sealed partial class MainWindow : Window
         RebuildSections();
         ApplyCanvasVisibility();
         _host.PanelLanguageChanged();   // погода и дата на панели идут на языке программы
+        _host.PluginsChanged();   // названия и тексты плагинов тоже
     }
 
     // ---- разделы ----------------------------------------------------------
@@ -536,7 +539,7 @@ public sealed partial class MainWindow : Window
         _deviceSet = null;
         _warnFor = null;
         _builtWithAida = _host.AidaCount > 0;
-        _weatherNow = _stateGame = _stateMedia = _stateHeadset = _stateMouse = _stateSessions = _stateLimits = null;
+        _weatherNow = _stateGame = _stateMedia = _stateSessions = _stateLimits = null;
         _pageHost.Content = index switch
         {
             PanelSection => PanelPage(),
@@ -552,6 +555,7 @@ public sealed partial class MainWindow : Window
             10 => ClaudePage(),
             11 => WeatherPage(),
             BatterySection => BatteryPage(),
+            PluginSection => PluginsPage(),
             _ => GeneralPage()
         };
         RefreshState();
@@ -599,13 +603,13 @@ public sealed partial class MainWindow : Window
 
         // текущая сетка картинкой и кнопка окна со всеми сетками соотношения: в выпадающем
         // списке были бы только их названия
-        var picture = GridPreview.Draw(aspect, grid, GridPreview.Width(aspect, 48000), captions: true);
+        var picture = GridPreview.Draw(aspect, grid, Layouts.HeaderHeight(_settings, aspect.Header), GridPreview.Width(aspect, 48000), captions: true);
         picture.HorizontalAlignment = HorizontalAlignment.Left;
         picture.Margin = new Thickness(0, 4, 0, 8);
         picture.ToolTip = grid.Title;
         var choose = Ui.Btn(T("layout.grid.choose"), () =>
         {
-            var dialog = new GridPickerDialog(aspect, grid.Id, Layouts.ScreenTitle(_screen), this);
+            var dialog = new GridPickerDialog(aspect, Layouts.HeaderHeight(_settings, aspect.Header), grid.Id, Layouts.ScreenTitle(_screen), this);
             if (dialog.ShowDialog() != true || dialog.Result is not { } id || id == grid.Id) return;
             Layouts.ChooseGrid(_settings, aspect, _screen, id);
             _selected = -1;
@@ -646,9 +650,9 @@ public sealed partial class MainWindow : Window
             var slot = slots[i];
             bool open = i == _selected;
 
-            string Name(string id) => Layouts.Find(id)!.Title;
+            static string Name(string id) => Layouts.WidgetTitle(id);
             string summary = slot.Triggers.Count > 0
-                ? T("layout.summary", Name(slot.Main), string.Join(", ", slot.Triggers.Select(t => Layouts.Find(t)!.Title)))
+                ? T("layout.summary", Name(slot.Main), string.Join(", ", slot.Triggers.Select(Name)))
                 : Name(slot.Main);
 
             var head = new DockPanel { Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand };
@@ -673,6 +677,7 @@ public sealed partial class MainWindow : Window
             if (open)
             {
                 var mains = Layouts.Widgets.Where(w => w.Fits.Contains(kind)).Select(w => w.Id).ToList();
+                if (!mains.Contains(slot.Main)) mains.Add(slot.Main);   // его плагин выключен
                 var triggerKind = Layouts.TriggerKind(place);
                 var candidates = Layouts.Widgets.Where(w => w.HasCondition && triggerKind is { } tk && w.Fits.Contains(tk)).Select(w => w.Id).ToList();
 
@@ -697,11 +702,12 @@ public sealed partial class MainWindow : Window
                     string current = at < slot.Triggers.Count ? slot.Triggers[at] : "";
                     var items = new List<string> { "" };
                     items.AddRange(candidates.Where(id => id != slot.Main && (id == current || !slot.Triggers.Contains(id))));
+                    if (!items.Contains(current)) items.Add(current);   // его плагин выключен
                     if (items.Count == 1) break;
                     string label = at == 0 ? T("layout.trigger") : T("layout.trigger.next", at + 1);
                     string note = at > 0 ? T("layout.trigger.order") : kind == SlotKind.Full ? T("layout.trigger.split") : T("layout.trigger.note");
                     children.Add(Ui.Combo(label, items, current,
-                        id => id.Length == 0 ? T("layout.trigger.none") : T("layout.trigger.item", Layouts.Find(id)!.Title, Layouts.Find(id)!.Condition), id =>
+                        id => id.Length == 0 ? T("layout.trigger.none") : Layouts.Find(id) is { } w ? T("layout.trigger.item", w.Title, w.Condition) : Name(id), id =>
                         {
                             if (_rebuildingUi || id == current) return;
                             if (id.Length == 0) slot.Triggers.RemoveAt(at);
@@ -799,6 +805,7 @@ public sealed partial class MainWindow : Window
 
         var aspects = new List<string> { Layouts.Auto };
         aspects.AddRange(Layouts.Aspects.Select(a => a.Id));
+        if (!aspects.Contains(_settings.PanelAspect)) aspects.Add(_settings.PanelAspect);   // его плагин выключен
 
         var page = Scroll(Stack(
             Card(
@@ -823,7 +830,8 @@ public sealed partial class MainWindow : Window
                     ShowPage(_page);   // масштаб и перемещение доступны только окну
                 }, T("panel.fullscreen.note")),
                 Ui.Combo(T("layout.aspect"), aspects, _settings.PanelAspect,
-                    id => id == Layouts.Auto ? T("layout.aspect.auto", Layouts.Resolve(Layouts.Auto, _host.ScreenRatio).Id) : id, id =>
+                    id => id == Layouts.Auto ? T("layout.aspect.auto", Layouts.Resolve(Layouts.Auto, _host.ScreenRatio).Id)
+                          : Layouts.Aspects.Any(a => a.Id == id) ? id : T("widget.missing", id), id =>
                     {
                         if (_rebuildingUi) return;
                         _settings.PanelAspect = id;
@@ -860,8 +868,31 @@ public sealed partial class MainWindow : Window
                     if (_rebuildingUi) return;
                     _settings.Glow = v;
                     WidgetEdited();
-                }))));
+                })),
+            HeaderCard()));
         return page;
+    }
+
+    /// <summary>What the header of the panel shows.</summary>
+    UIElement HeaderCard()
+    {
+        UIElement Item(string key, bool on, Action<bool> set, bool enabled = true) => Ui.Check(T(key), on, v =>
+        {
+            if (_rebuildingUi) return;
+            set(v);
+            WidgetEdited();
+        }, enabled: enabled);
+        return Card(
+            Ui.Header(T("header.header"), T("header.note")),
+            Item("header.date", _settings.HeaderDate, v => _settings.HeaderDate = v),
+            Item("header.weather", _settings.HeaderWeather, v =>
+            {
+                _settings.HeaderWeather = v;
+                ShowPage(_page);   // текст прогноза доступен только вместе с погодой
+            }),
+            Item("header.text", _settings.HeaderWeatherText, v => _settings.HeaderWeatherText = v, _settings.HeaderWeather),
+            Item("header.charge", _settings.HeaderCharge, v => _settings.HeaderCharge = v),
+            Item("header.clock", _settings.HeaderClock, v => _settings.HeaderClock = v));
     }
 
     /// <summary>
@@ -928,16 +959,18 @@ public sealed partial class MainWindow : Window
             _stateLimits.Text = five == null && week == null ? T("claude.limits.none")
                 : T("claude.limits.value", five?.Percent.ToString("0") ?? "—", week?.Percent.ToString("0") ?? "—");
         }
-        if (_stateHeadset != null) _stateHeadset.Text = BatteryText(_host.HeadsetBattery);
-        if (_stateMouse != null) _stateMouse.Text = BatteryText(_host.MouseBattery);
         if (_deviceSet != null && _page == BatterySection)
         {
             var devices = _host.DeviceBatteries;
-            if (string.Join("|", devices.Select(d => d.Id)) != _deviceSet) { ShowPage(_page); return; }   // устройство появилось или пропало
+            if (DeviceSet() != _deviceSet) { ShowPage(_page); return; }   // устройство появилось или пропало
+            foreach (var d in _host.PluginDevices)
+                if (_deviceRows.TryGetValue(d.Id, out var row))
+                    row.Text = BatteryText(d.Charge is { } c ? new Sources.Battery(c.Percent, c.Charging) : null);
             foreach (var d in devices)
                 if (_deviceRows.TryGetValue(d.Id, out var row))
                     row.Text = d.Connected ? BatteryText(new Sources.Battery(d.Percent, d.Charging)) : T("bats.disconnected");
         }
+        if (_page == PluginSection) RefreshPlugins();
         if (_weatherNow != null) _weatherNow.Text = _host.WeatherStatus;
         if (!_builtWithAida && _host.AidaCount > 0 && _page is 2 or 3) { ShowPage(_page); return; }
         if (_warnFor != null && _warnBox != null && _warnText != null)
@@ -970,8 +1003,8 @@ public sealed partial class MainWindow : Window
         "</StackPanel></DataTemplate>");
 
     /// <summary>The accent colour of a widget, chosen from the palette.</summary>
-    UIElement ColorPicker(string id, string? help = null) =>
-        ColorList(T("color"), WidgetOptions.Palette.Select(p => (T(p.Key), p.Hex, p.Hex)).ToList(), WidgetOptions.Color(_settings, id),
+    UIElement ColorPicker(string id, string? help = null, string? label = null) =>
+        ColorList(label ?? T("color"), WidgetOptions.Palette.Select(p => (T(p.Key), p.Hex, p.Hex)).ToList(), WidgetOptions.Color(_settings, id),
                   hex => WidgetOptions.Edit(_settings, id).Color = hex, help ?? T("color.note"));
 
     /// <summary>The colour of video memory: the GPU widget's, whatever it is, or one of the palette.</summary>
@@ -1566,9 +1599,9 @@ public sealed partial class MainWindow : Window
     /// <summary>The charge in the panel's header: where it comes from and when it counts as low.</summary>
     UIElement BatteryPage()
     {
-        _stateHeadset = Ui.Value();
-        _stateMouse = Ui.Value();
-        var page = Scroll(Stack(BatteryCard(), ModulesCard()));
+        _deviceRows.Clear();
+        _deviceSet = DeviceSet();
+        var page = Scroll(Stack(BatteryCard(), PluginDevicesCard()));
         RefreshState();
         return page;
     }
@@ -1577,15 +1610,15 @@ public sealed partial class MainWindow : Window
     readonly Dictionary<string, TextBlock> _deviceRows = new();
     string? _deviceSet;
 
+    string DeviceSet() => string.Join("|", _host.DeviceBatteries.Select(d => d.Id).Concat(_host.PluginDevices.Select(d => d.Id)));
+
     /// <summary>
     /// What the header shows of charge: every device Windows reports a level for, each with a box
     /// to hide it.
     /// </summary>
     UIElement BatteryCard()
     {
-        _deviceRows.Clear();
         var devices = _host.DeviceBatteries;
-        _deviceSet = string.Join("|", devices.Select(d => d.Id));
 
         var items = new List<UIElement>
         {
@@ -1600,43 +1633,129 @@ public sealed partial class MainWindow : Window
         };
 
         if (devices.Count == 0) items.Add(Ui.Note(T("bats.windows.none")));
-        foreach (var d in devices)
-        {
-            var value = Ui.Value();
-            _deviceRows[d.Id] = value;
-            string id = d.Id;
-            items.Add(CheckWithValue(d.Name, !_settings.HiddenBatteries.Contains(id), v =>
-            {
-                if (_rebuildingUi) return;
-                _settings.HiddenBatteries.Remove(id);
-                if (!v) _settings.HiddenBatteries.Add(id);
-                WidgetEdited();
-            }, null, value));
-        }
+        foreach (var d in devices) items.Add(DeviceRow(d.Id, d.Name));
         return Card(items.ToArray());
     }
 
-    /// <summary>HeadsetSwitch and MouseKeep, separate programs that share the charge of their devices, each by its own box.</summary>
-    UIElement ModulesCard() => Card(
-        Ui.Header(T("bats.modules"), T("bats.modules.note")),
-        CheckWithValue(T("bats.headset"), _settings.BatteryHeadset, v =>
+    /// <summary>A device with its charge and a box that shows it in the header.</summary>
+    UIElement DeviceRow(string id, string name)
+    {
+        var value = _deviceRows[id] = Ui.Value();
+        return CheckWithValue(name, !_settings.HiddenBatteries.Contains(id), v =>
         {
             if (_rebuildingUi) return;
-            _settings.BatteryHeadset = v;
+            _settings.HiddenBatteries.Remove(id);
+            if (!v) _settings.HiddenBatteries.Add(id);
             WidgetEdited();
-        }, T("bats.headset.note"), _stateHeadset!),
-        CheckWithValue(T("bats.mouse"), _settings.BatteryMouse, v =>
-        {
-            if (_rebuildingUi) return;
-            _settings.BatteryMouse = v;
-            WidgetEdited();
-        }, null, _stateMouse!),
-        Ui.Check(T("bats.hide"), _settings.HideAbsentBatteries, v =>
+        }, null, value);
+    }
+
+    /// <summary>Devices the running plugins add, each by its own box.</summary>
+    UIElement PluginDevicesCard()
+    {
+        var items = new List<UIElement> { Ui.Header(T("bats.plugins")) };
+        if (_host.PluginDevices.Count == 0) items.Add(Ui.Note(T("bats.plugins.none")));
+        foreach (var d in _host.PluginDevices) items.Add(DeviceRow(d.Id, d.Name));
+        items.Add(Ui.Check(T("bats.hide"), _settings.HideAbsentBatteries, v =>
         {
             if (_rebuildingUi) return;
             _settings.HideAbsentBatteries = v;
             WidgetEdited();
         }, T("bats.hide.note")));
+        return Card(items.ToArray());
+    }
+
+    // ---- раздел «Плагины» -------------------------------------------------
+
+    readonly List<(PluginHost.Entry Entry, TextBlock Error)> _pluginErrors = new();
+
+    /// <summary>The plugins found in the folders: what each adds, its switch and the colours of its widgets.</summary>
+    UIElement PluginsPage()
+    {
+        _host.Plugins.Scan();
+        _pluginErrors.Clear();
+        try { Directory.CreateDirectory(PluginHost.UserRoot); } catch (Exception ex) { Log.Write("плагины", ex.Message); }
+
+        var about = new List<UIElement>
+        {
+            Ui.Header(T("nav.plugins"), T("plugins.trust")),
+            Ui.Note(T("plugins.note")),
+            Ui.Caption(T("plugins.folder")),
+            Ui.PathLink(PluginHost.UserRoot),
+            Ui.Caption(T("plugins.docs")),
+            Ui.WebLink("https://github.com/Wa1den/MonitoringDisplay/tree/master/plugins")
+        };
+        if (_host.Plugins.Entries.Count == 0) about.Add(Ui.Note(T("plugins.none")));
+        var stack = Stack(Card(about.ToArray()));
+        foreach (var e in _host.Plugins.Entries) stack.Children.Add(PluginCard(e));
+        return Scroll(stack);
+    }
+
+    UIElement PluginCard(PluginHost.Entry e)
+    {
+        bool on = _settings.Plugins.Contains(e.Id, StringComparer.OrdinalIgnoreCase);
+        string name = e.Running ? PluginHost.Safe(e, () => string.Join(", ", e.Plugins.Select(p => p.Name)), e.Id) : e.Id;
+        var items = new List<UIElement>
+        {
+            CheckWithValue(name, on, v =>
+            {
+                if (_rebuildingUi) return;
+                _settings.Plugins.RemoveAll(x => string.Equals(x, e.Id, StringComparison.OrdinalIgnoreCase));
+                if (v) _settings.Plugins.Add(e.Id);
+                ApplyPlugins();
+            }, null, Ui.Value(e.Version))
+        };
+        var error = Ui.Note(e.Error);
+        error.SetResourceReference(TextBlock.ForegroundProperty, "Warn");
+        error.Visibility = e.Error.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _pluginErrors.Add((e, error));
+
+        if (e.Running)
+        {
+            items.Add(Ui.Note(PluginHost.Safe(e, () => string.Join(" ", e.Plugins.Select(p => p.Description)), "")));
+            var ids = e.Plugins.Select(p => PluginHost.Safe(e, () => p.Id, "")).ToList();
+            bool Own(string id) => ids.Any(p => id.StartsWith(p + "/", StringComparison.Ordinal));
+            void Adds(string key, IEnumerable<string> names)
+            {
+                string text = string.Join(", ", names);
+                if (text.Length == 0) return;
+                var value = Ui.Value(text);
+                value.TextWrapping = TextWrapping.Wrap;
+                items.Add(Ui.Readout(T(key), value));
+            }
+            var widgets = Layouts.Widgets.Where(w => Own(w.Id)).ToList();
+            Adds("plugins.widgets", widgets.Select(w => w.Title));
+            Adds("plugins.devices", _host.PluginDevices.Where(d => Own(d.Id)).Select(d => d.Name));
+            Adds("plugins.grids", Layouts.Aspects.Where(a => a.Grids.Any(g => Own(g.Id))).Select(a => a.Id + " (" + string.Join("; ", a.Grids.Where(g => Own(g.Id)).Select(g => g.Title)) + ")"));
+            foreach (var w in widgets)
+                items.Add(ColorPicker(w.Id, label: widgets.Count > 1 ? T("plugins.color", w.Title) : null));
+        }
+        items.Add(error);
+        return Card(items.ToArray());
+    }
+
+    /// <summary>Starts and stops plugins by the settings; the layouts, the panel's form and this page follow.</summary>
+    void ApplyPlugins()
+    {
+        _host.PluginsChanged();
+        _selected = -1;
+        FormEdited();
+    }
+
+    /// <summary>A plugin put into the folder or taken out shows on the page within a second, as does an error.</summary>
+    void RefreshPlugins()
+    {
+        if (_host.Plugins.Scan())
+        {
+            ApplyPlugins();
+            return;
+        }
+        foreach (var (e, text) in _pluginErrors)
+        {
+            text.Text = e.Error;
+            text.Visibility = e.Error.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
 
     /// <summary>A checkbox on the left and a live value on the right of the same row.</summary>
     static UIElement CheckWithValue(string label, bool value, Action<bool> set, string? help, TextBlock current)
@@ -1790,6 +1909,7 @@ public sealed partial class MainWindow : Window
         bool cityChanged = (_settings.WeatherCity, _settings.WeatherLat, _settings.WeatherLon) != (_saved.WeatherCity, _saved.WeatherLat, _saved.WeatherLon);
         bool languageChanged = _settings.Language != _saved.Language;
         bool panelLanguageChanged = _settings.PanelLanguage != _saved.PanelLanguage;
+        bool pluginsChanged = !_settings.Plugins.SequenceEqual(_saved.Plugins);
         _settings.CopyFrom(_saved);
         ApplyBackdrop();
 
@@ -1799,6 +1919,7 @@ public sealed partial class MainWindow : Window
             Loc.Load(_settings.Language);
             RetitleChrome();
         }
+        if (pluginsChanged || languageChanged) _host.PluginsChanged();
 
         _host.ApplyScreen();
         _host.RefreshDisks();

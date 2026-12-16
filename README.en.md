@@ -36,6 +36,7 @@ they are. One place can have up to three of them.
 
 The header above the widgets holds the date, time, weather and the charge of headphones, mouse,
 gamepad and other devices. The weather leaves the header while its widget is on the screen.
+Each part of the header can be turned off; with no header, the widgets take its place.
 
 Each widget has its own settings section: colour, chart, scale, thresholds, value sources.
 
@@ -59,6 +60,12 @@ There are grids for screens of five shapes; "auto" takes the one closest to the 
 The panel is drawn on the reference scene and scaled to fill the screen. The font size on top
 of that is adjustable from 50 to 120 %.
 
+## Plugins
+
+A plugin is a DLL that adds widgets, devices with a charge, or grids for other proportions. It
+goes into `%AppData%\MonitoringDisplay\plugins` and is switched on in the Plugins section.
+Available plugins, an example and a guide for authors are in the [plugins](plugins/README.en.md) folder.
+
 ## Settings
 
 ![Settings window](docs/settings-en.png)
@@ -78,8 +85,8 @@ panel takes the whole selected screen or sits in a window on top of other window
   player's equaliser;
 * Claude Code: sessions and their status, limits come from an add-on described
   [below](#claude-limits);
-* charge: Bluetooth devices and gamepads come from Windows. Headphones and mouse can be added
-  from my own programs HeadsetSwitch and MouseKeep, turned on in the Batteries section;
+* charge: Bluetooth devices and gamepads come from Windows. Headphones and mouse from
+  my own programs HeadsetSwitch and MouseKeep are added by a [plugin](plugins/SharedCharge);
 * Open-Meteo: weather.
 
 ## Claude limits

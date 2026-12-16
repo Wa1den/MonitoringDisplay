@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Контракт между MonitoringDisplay и плагинами. Без WPF и без зависимостей: плагин
+       ссылается только на эту сборку, а во время работы получает её копию из программы. -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>MonitoringDisplay.Plugins</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <Version>1.0.0</Version>
+    <Authors>Wa1den</Authors>
+  </PropertyGroup>
+
+</Project>
