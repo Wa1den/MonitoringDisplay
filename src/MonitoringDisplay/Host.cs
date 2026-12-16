@@ -460,8 +460,12 @@ public sealed class Host : IDisposable
                 ["datelocale"] = Loc.PanelStrings(_config.Language).GetValueOrDefault("locale", "en-GB")
             };
             // подсказки холста видны в окне настроек, поэтому они на языке программы
-            foreach (var kv in Loc.Table(_config.Language).Where(kv => kv.Key.StartsWith("tip.")))
+            var own = Loc.Table(_config.Language);
+            foreach (var kv in own.Where(kv => kv.Key.StartsWith("tip.")))
                 _panelStrings[kv.Key] = kv.Value;
+            // карточка погоды вся на языке программы, как описание погоды: иначе в ней смешались бы два языка
+            foreach (var kv in own.Where(kv => kv.Key.StartsWith("panel.wx.")))
+                _panelStrings[kv.Key[6..]] = kv.Value;
             _panelStringsFor = key;
         }
         return _panelStrings;
@@ -708,7 +712,8 @@ public sealed class Host : IDisposable
         }
         s["disks"] = _diskList.Select(d => new { l = d.Letter, free = d.FreeGb, total = d.TotalGb, temp = d.Sensor != null ? a.Num(d.Sensor) : null }).ToArray();
 
-        s["weather"] = _weather == null ? null : new { temp = _weather.Temp, feels = _weather.Feels, text = _weather.Text, icon = _weather.Icon, day = _weather.IsDay };
+        s["weather"] = _weather == null ? null : PageWeather(_weather);
+        s["weather.nocity"] = _config.WeatherCity.Length == 0;
 
         // Claude: сессии из ~/.claude/sessions, лимиты из файла мода
         _claude.Refresh();
@@ -755,7 +760,7 @@ public sealed class Host : IDisposable
         s["active"] = new Dictionary<string, bool>
         {
             ["player"] = _media.Active, ["claude"] = _claude.Active, ["net"] = NetBusy(down, up),
-            ["procs"] = CpuBusy(s["cpu.load"] as double?)
+            ["procs"] = CpuBusy(s["cpu.load"] as double?), ["weather"] = _weather?.RainSoon(_config.WeatherTriggerChance) == true
         };
 
         string gameKey = string.Join("|", _config.GameApps.Select(a => a.Path));
@@ -878,6 +883,22 @@ public sealed class Host : IDisposable
         return ("demo", _started.ToUniversalTime(), fps, fps * .74, frames);
     }
 
+    /// <summary>The weather for the page: now, the 24 hours ahead with the current one first, and the week.</summary>
+    object PageWeather(Weather w)
+    {
+        var days = w.DaysAhead.Take(7).ToList();
+        return new
+        {
+            temp = w.Temp, feels = w.Feels, text = w.Text, icon = w.Icon, day = w.IsDay,
+            // в настройках город с областью и страной, в заголовке карточки хватает города
+            city = _weatherPlace.Split(',')[0].Trim(), wind = Math.Round(w.Wind), hum = w.Humidity,
+            rise = days.Count > 0 ? days[0].Sunrise.ToString("HH:mm") : null,
+            set = days.Count > 0 ? days[0].Sunset.ToString("HH:mm") : null,
+            hours = w.HoursAhead.Take(25).Select(h => new { h = h.Time.ToString("HH:mm"), t = h.Temp, i = h.Icon, d = h.IsDay, p = h.Rain }).ToArray(),
+            days = days.Select(d => new { d = d.Date.ToString("yyyy-MM-dd"), lo = d.Min, hi = d.Max, i = d.Icon }).ToArray()
+        };
+    }
+
     async Task WeatherLoop(WeatherSource source, CancellationToken token)
     {
         while (!token.IsCancellationRequested)
@@ -887,9 +908,9 @@ public sealed class Host : IDisposable
             {
                 var w = await source.FetchAsync(token);
                 if (token.IsCancellationRequested) return;
+                _weatherPlace = source.ResolvedName;
                 _weather = w;
                 _weatherError = null;
-                _weatherPlace = source.ResolvedName;
                 _weatherTime = DateTime.Now;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)

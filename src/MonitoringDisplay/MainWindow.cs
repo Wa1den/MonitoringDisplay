@@ -1548,7 +1548,16 @@ public sealed partial class MainWindow : Window
             Ui.Labeled(T("weather.city"), row, T("weather.city.note")),
             list,
             message,
-            Ui.Readout(T("weather.now"), _weatherNow))));
+            Ui.Readout(T("weather.now"), _weatherNow)),
+            Card(
+                Ui.Header(T("layout.widget")),
+                ColorPicker("weather", T("weather.color.note")),
+                Ui.Slider(T("weather.trigger"), _settings.WeatherTriggerChance, 10, 100, 5, v =>
+                {
+                    if (_rebuildingUi) return;
+                    _settings.WeatherTriggerChance = v;
+                    Touch();
+                }, " %", T("weather.trigger.note")))));
         page.Unloaded += (_, _) => { delay.Stop(); request++; };
         RefreshState();
         return page;

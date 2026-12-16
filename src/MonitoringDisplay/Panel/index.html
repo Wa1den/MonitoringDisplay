@@ -26,7 +26,8 @@ body{font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI"
 .wx svg{width:96px;height:96px;flex:none}
 .wxT{font-size:100px;font-weight:300;line-height:1;flex:none}
 .wxD{font-size:54px;color:var(--t2);overflow:hidden;text-overflow:ellipsis}
-.wxD.two{font-size:40px;line-height:1.1;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.wxD:empty{display:none}
+.wxD.two{font-size:40px;line-height:1.1;padding-bottom:.14em;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .bats{display:flex;gap:40px;margin-left:auto;flex:none}
 .bat{display:flex;align-items:center;gap:10px;font-size:60px;font-weight:300}
 .bat svg{width:58px;height:58px}
@@ -303,7 +304,8 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
 .k-W[data-w="mem"] .hd{grid-column:1/-1}
 .k-W[data-w="mem"] .mrow .t b{font-size:80px}
 .k-W[data-w="mem"] .plot{display:block;grid-column:1/-1;margin-top:10px}
-@container (aspect-ratio < 1){ .k-W[data-w="mem"]{grid-template-columns:1fr;grid-template-rows:auto auto auto minmax(0,1fr)} }
+/* правило @container на саму карточку не действует, поэтому высокое место отмечено классом */
+.k-W.tall[data-w="mem"]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr)}
 
 /* диски: в большом месте в две колонки и крупнее */
 .k-W .drives{display:grid;grid-template-columns:1fr 1fr;gap:8px 56px;align-content:space-around}
@@ -329,6 +331,7 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
 .k-W .nv i{font-size:64px}
 .k-W .nv b{font-size:96px}
 .k-W .nv small{font-size:40px}
+@container (max-width: 760px){ .k-W .nv i{font-size:46px} .k-W .nv b{font-size:64px} .k-W .nv small{font-size:30px} }
 
 /* Claude: очень большая — оба лимита кольцами рядом, справа до десяти сессий в две колонки */
 .k-F .cw{grid-template-columns:auto 1fr;gap:0 56px}
@@ -387,8 +390,8 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
 .k-F .art{font-size:54px}
 .k-F .times{font-size:42px}
 /* высокое место: обложка сверху по центру, текст под ней */
+.card.tall[data-w="player"]{display:flex;flex-direction:column;justify-content:space-between}
 @container (aspect-ratio < 1){
-  .card[data-w="player"]{display:flex;flex-direction:column;justify-content:space-between}
   .card[data-w="player"] .pl{display:flex;flex-direction:column;align-items:stretch;gap:20px}
   .card[data-w="player"] .cover{grid-row:auto;align-self:center;width:min(100cqw,48cqh);height:min(100cqw,48cqh)}
   .card[data-w="player"] .mText{grid-row:auto}
@@ -489,6 +492,54 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
   .k-W.procs .pr .bar{grid-column:2;grid-row:2;align-self:center}
   .k-W.procs .ph{display:none}
 }
+
+/* погода: части и их размеры выбирает renderWeather по форме места, число строк недели и размер
+   описания подбираются по месту */
+:root{--wx:#c98500;--rain:#8fb4e8}
+.weather{--k:1;--n:1}
+.weather .wcR{flex:none;font-size:36px}
+.weather .wcR:empty{display:none}
+.weather .wcText{flex:1;min-width:0;text-align:right;color:var(--t2)}
+.wcBody{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.wcNow{display:flex;align-items:center;gap:22px;flex:none;min-width:0}
+/* лучи солнца за облаком выходят за верх значка */
+.weather svg,.wx svg{overflow:visible}
+.wcBody > .wcNow{margin-bottom:8px}
+.wcNow > svg{flex:none}
+.wcDeg{font-weight:200;line-height:.95;letter-spacing:-.02em;white-space:nowrap;flex:none}
+.wcInfo{min-width:0;flex:1}
+.wcDesc{font-weight:600;line-height:1.33;margin:-.08em 0}
+.wcLine{color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.33;margin:-.03em 0}
+.wcLine.dim{color:var(--t3)}
+.wcRange{margin-left:auto;text-align:right;white-space:nowrap;line-height:1.2}
+.wcRange div:last-child{color:var(--t3)}
+/* в одну строку или в две, если в одну не влезает и мельче; лишнее — многоточием (fitText) */
+.wcFit{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wcFit.two,.wcLine.two{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:break-word;line-height:1.08;margin:0;padding-bottom:.12em}
+.wcHours{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;flex:none;margin-top:auto;border-top:1.5px solid var(--line);padding-top:12px}
+.wcHours > div,.wcDays > div{display:flex;flex-direction:column;align-items:center;line-height:1.12;min-width:0}
+.wcHours .h{font-size:calc(32px*var(--k));color:var(--t3)}
+.wcHours .t{font-size:calc(46px*var(--k))}
+.wcHours .p{font-size:calc(30px*var(--k));color:var(--rain)}
+.wcDays{display:grid;grid-template-columns:repeat(7,1fr);flex:none;border-top:1.5px solid var(--line);padding-top:14px}
+.wcDays .d{font-size:calc(36px*var(--k));color:var(--t2)}
+.wcDays .t{font-size:calc(48px*var(--k))}
+.wcDays .m{font-size:calc(38px*var(--k));color:var(--t3)}
+/* колонки общие для всех строк: ширина дня и чисел — по самым длинным на этом языке */
+.wcWeek{display:grid;grid-template-columns:auto auto auto minmax(40px,1fr) auto;gap:0 14px;align-items:center;align-content:space-between;font-size:36px;line-height:1.15;flex:1;min-height:0}
+.wcWeek > div{display:contents}
+.wcWeek .lo{color:var(--t3);text-align:right}
+.wcWeek .hi{text-align:right}
+.wcWeek .rng{height:12px;border-radius:6px;background:rgba(255,255,255,.08);position:relative}
+.wcWeek .rng i{position:absolute;top:0;bottom:0;border-radius:6px;background:linear-gradient(90deg,#3987e5,var(--wx))}
+.wcChart{flex:1;min-height:0;min-width:0;overflow:hidden}
+.wcChart svg{display:block}
+.wcChart text{font-family:inherit}
+/* очень большая: сейчас, сутки графиком и неделя в три колонки; суженная — без недели */
+.wcCols{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1.15fr) minmax(0,1fr);gap:0 44px;flex:1;min-height:0}
+.wcCols.two{grid-template-columns:minmax(0,440px) minmax(0,1fr)}
+.wcCols > div{min-width:0;min-height:0;display:flex;flex-direction:column}
+.wcCols > div:first-child{justify-content:center}
 
 /* сеть в высоком месте: приём и отдача отдельными графиками с подписями */
 .netPart{display:none}
@@ -690,6 +741,11 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
     <div class="pbody"></div>
   </section>
 
+  <section class="card weather" data-w="weather">
+    <div class="hd"><span class="lbl" style="--c:var(--wx)" data-l="weather">Weather</span><span class="sub wcCity"></span><span class="r wcR"></span></div>
+    <div class="wcBody"></div>
+  </section>
+
   <section class="card" data-w="fps">
     <div class="hd"><span class="lbl" style="--c:var(--t1)" data-l="game">Game</span><span class="sub gameName" data-tip="game.name"></span><span class="r gameTime" data-tip="game.time"></span></div>
     <div class="game">
@@ -754,7 +810,8 @@ const EN = {locale: 'en-GB', player: 'Player', paused: '{0} · paused', nothing:
   nosessions: 'no sessions', sessions: '{0} sessions', nogame: 'no game', noping: 'no ping', pingms: '{0} ms',
   gb: 'GB', kbs: 'KB/s', mbs: 'MB/s', ago30s: '−30 s', ago5m: '−5 min', drag: 'Drag the panel with the mouse',
   load: 'Load', temp: 'Temperature', fps: 'FPS', frametime: 'Frame time', download: 'Download', upload: 'Upload',
-  procs: 'Processes', mem: 'Memory', mb: 'MB'};
+  procs: 'Processes', mem: 'Memory', mb: 'MB', weather: 'Weather', 'wx.feels': 'Feels like {0}', 'wx.wind': '{0} m/s',
+  'wx.hum': 'humidity {0}%', 'wx.sun': 'sunrise {0} · sunset {1}', 'wx.nocity': 'No city set', 'wx.nodata': 'No data'};
 const tr = (k, ...a) => (TR[k] ?? EN[k] ?? k).replace(/\{(\d)\}/g, (_, i) => a[+i]);
 
 /// Новый словарь: подписи шаблонов переписываются, и раскладка строится заново из них.
@@ -913,7 +970,7 @@ function weatherIcon(w){
   const cloud = ICONS.cloud;
   switch (w.icon){
     case 'clear': return w.day ? ICONS.sun : ICONS.moon;
-    case 'partly': return (w.day ? '<g transform="translate(10 -6) scale(.7)">' + ICONS.sun + '</g>' : '<g transform="translate(14 -6) scale(.6)">' + ICONS.moon + '</g>') + cloud;
+    case 'partly': return (w.day ? '<g transform="translate(25 -7) scale(.62)">' + ICONS.sun + '</g>' : '<g transform="translate(27 -5) scale(.55)">' + ICONS.moon + '</g>') + cloud;
     case 'rain': return cloud + '<g stroke="#8fb4e8" stroke-width="3" stroke-linecap="round"><path d="M24 46l-2 7M34 46l-2 7M44 46l-2 7"/></g>';
     case 'snow': return cloud + '<g fill="#aeb8d0"><circle cx="24" cy="49" r="2.6"/><circle cx="34" cy="53" r="2.6"/><circle cx="44" cy="49" r="2.6"/></g>';
     case 'storm': return cloud + '<path d="M34 42l-6 10h6l-3 8 9-12h-6l3-6z" fill="#f4c25a"/>';
@@ -924,11 +981,11 @@ function weatherIcon(w){
 
 function renderHeader(){
   const w = S.weather, wx = document.getElementById('wx');
-  wx.hidden = !w;
+  // погода карточкой на этом экране: в шапке она была бы второй раз
+  wx.hidden = !w || !!grid.querySelector('.card[data-w="weather"]');
   if (w){
     putHtml(document.getElementById('wxIcon'), weatherIcon(w));
     put(document.getElementById('wxT'), fmt(w.temp).replace('-', '−') + '°');
-    put(document.getElementById('wxD'), w.text);
   }
 
   // заряд: список от программы, у каждого устройства значок по виду; разметка меняется, только если изменилась
@@ -951,6 +1008,157 @@ const BAT_ICONS = {
   device: BAT_SVG('<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M22 11v2"/><path d="M6 10v4M9 10v4"/>'),
 };
 const BOLT = '<svg class="bolt" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>';
+
+/// Карточка погоды. Части зависят от размера места: в малом — сейчас и четыре точки по часам, в
+/// большом — ветер, влажность и вероятность осадков, в очень большом — сутки графиком и неделя.
+/// В высоком месте (полоса 1:4, большой экран) под часами столько дней, сколько помещается.
+function renderWeather(){
+  const w = S.weather;
+  all('.card[data-w="weather"]').forEach(el => {
+    const kind = el.classList.contains('k-F') ? 'F' : el.classList.contains('k-W') ? 'W' : 'S';
+    const cw = el.clientWidth, ch = el.clientHeight, body = el.querySelector('.wcBody');
+    if (cw < 20 || ch < 20) return;
+    const key = JSON.stringify([w, kind, cw, ch, TR, W.weather && W.weather.color, S['weather.nocity']]);
+    if (el._wx === key) return;
+    el._wx = key;
+
+    const city = el.querySelector('.wcCity'), right = el.querySelector('.wcR'), label = el.querySelector('.lbl');
+    if (!w || !w.hours){
+      put(city, ''); put(right, '');
+      body.innerHTML = `<div class="empty" style="margin-top:20px">${esc(tr(S['weather.nocity'] ? 'wx.nocity' : 'wx.nodata'))}</div>`;
+      return;
+    }
+
+    const deg = v => { v = Math.round(v); return (v < 0 ? '−' : '') + Math.abs(v) + '°'; };
+    const ico = (icon, day, s, by = '--k') => `<svg viewBox="0 0 64 64" style="width:calc(${s}px*var(${by}));height:calc(${s}px*var(${by}))" fill="none">${weatherIcon({icon, day})}</svg>`;
+    const locale = TR.datelocale || tr('locale');
+    const dayName = d => { const s = new Date(d + 'T12:00').toLocaleDateString(locale, {weekday: 'short'}); return esc(s.charAt(0).toUpperCase() + s.slice(1)); };
+    const hours = w.hours, days = w.days, today = days[0];
+    const now = (icon, size, rest = '') => `<div class="wcNow">${ico(w.icon, w.day, icon, '--n')}<span class="wcDeg" style="font-size:calc(${size}px*var(--n))" data-tip="wx.temp">${deg(w.temp)}</span>${rest}</div>`;
+    const desc = (size, min) => `<div class="wcDesc wcFit" data-fit="${size},${min}" data-tip="wx.text">${esc(w.text)}</div>`;
+    const feels = size => `<div class="wcLine" data-fit="${size},28,1">${esc(tr('wx.feels', deg(w.feels)))}</div>`;
+    const wind = size => `<div class="wcLine dim" data-fit="${size},28,1" data-tip="wx.wind">${esc(tr('wx.wind', w.wind))} · ${esc(tr('wx.hum', w.hum))}</div>`;
+    const range = size => today ? `<div class="wcRange" style="font-size:calc(${size}px*var(--n))" data-tip="wx.range"><div>↑ ${deg(today.hi)}</div><div>↓ ${deg(today.lo)}</div></div>` : '';
+    const points = (n, step, s, rain, style = '') => `<div class="wcHours" style="${style}" data-tip="wx.hours">` + Array.from({length: n}, (_, i) => hours[(i + 1) * step]).filter(Boolean)
+      .map(h => `<div><span class="h">${h.h}</span>${ico(h.i, h.d, s)}<span class="t">${deg(h.t)}</span>${rain ? `<span class="p">${h.p >= 5 ? h.p + '%' : '&nbsp;'}</span>` : ''}</div>`).join('') + '</div>';
+    const lo = Math.min(...days.map(d => d.lo)), hi = Math.max(...days.map(d => d.hi)), span = Math.max(1, hi - lo);
+    const week = (list, s) => `<div class="wcWeek" data-tip="wx.week">` + list.map(d => `<div><span>${dayName(d.d)}</span>${ico(d.i, true, s)}<span class="lo">${deg(d.lo)}</span>` +
+      `<span class="rng"><i style="left:${(d.lo - lo) / span * 100}%;right:${(hi - d.hi) / span * 100}%"></i></span><span class="hi">${deg(d.hi)}</span></div>`).join('') + '</div>';
+    const chart = (style = '') => `<div class="wcChart" style="${style}" data-tip="wx.chart"></div>`;
+    const both = today ? deg(today.hi) + ' / ' + deg(today.lo) : '';
+
+    const form = cw / ch < 1 ? 'tall' : kind === 'S' ? (ch >= 540 ? 'block' : 'S') : kind === 'W' ? (ch >= 540 ? 'bigW' : 'W')
+      : cw / ch < 1.6 ? 'square' : 'F';
+    const small = cw < 560;
+    label.style.fontSize = small ? '38px' : '';
+    label.style.gap = small ? '10px' : '';
+    city.className = 'sub wcCity' + (form === 'S' || form === 'block' ? ' wcText wcFit' : '');
+    right.dataset.tip = form === 'F' ? 'wx.sun' : 'wx.range';
+
+    if (form === 'S' || form === 'block'){
+      // в малой карточке вместо города описание: город человек знает и так
+      city.dataset.fit = small ? '30,27' : '36,28';
+      city.dataset.tip = 'wx.text';
+      put(city, w.text); put(right, '');
+      const top = small ? now(100, 112, range(40)) : now(136, 146, range(48));
+      body.innerHTML = `<div style="margin-top:6px">${top}</div>` + (form === 'S' ? points(4, 3, 62, false)
+        : points(4, 3, 62, true, 'margin:14px 0 12px;padding-bottom:10px;border-bottom:1.5px solid var(--line)') + week(days.slice(1), 40));
+    } else {
+      city.dataset.fit = '42,32,1';
+      delete city.dataset.tip;
+      put(city, w.city || '');
+      put(right, form === 'F' && w.rise ? tr('wx.sun', w.rise, w.set) : both);
+      if (form === 'W' || form === 'bigW')
+        body.innerHTML = now(146, 156, `<div class="wcInfo" style="margin-left:10px">${desc(46, 34)}${feels(38)}${wind(36)}</div>`) +
+          (form === 'W' ? points(7, 2, 54, true) : chart('margin-top:14px'));
+      else if (form === 'square')
+        body.innerHTML = `<div style="margin-top:4px">${now(160, 176, `<div class="wcInfo" style="margin-left:14px">${desc(50, 38)}${feels(42)}${wind(38)}</div>`)}</div>${chart('margin:14px 0 16px')}` +
+          `<div class="wcDays" data-tip="wx.week">${days.map(d => `<div><span class="d">${dayName(d.d)}</span>${ico(d.i, true, 72)}<span class="t">${deg(d.hi)}</span><span class="m">${deg(d.lo)}</span></div>`).join('')}</div>`;
+      else if (form === 'tall')
+        body.innerHTML = `<div style="margin-top:6px">${now(156, 180)}</div>${desc(46, 36)}${feels(38)}${wind(36)}` +
+          points(4, 3, 62, true, 'margin:18px 0 16px;padding-bottom:12px;border-bottom:1.5px solid var(--line)') +
+          (ch >= 1250 ? chart('margin-bottom:18px;min-height:320px') : '') + week(days, 44);
+      else {
+        // суженная виджетом по условию карточка: сейчас и график
+        const two = cw < 1500;
+        body.innerHTML = `<div class="wcCols${two ? ' two' : ''}"><div>${now(160, 176)}` +
+          `${desc(46, 36)}${feels(38)}${wind(36)}</div><div>${chart('margin-top:10px')}</div>${two ? '' : `<div>${week(days, 44)}</div>`}</div>`;
+      }
+    }
+
+    // строка «сейчас» мельчает, пока не поместится по ширине («−27°» на треть шире, чем «7°»),
+    // затем вся карточка, пока не поместится по высоте
+    const set = (name, v) => el.style.setProperty(name, v.toFixed(2));
+    const row = body.querySelector('.wcNow'), info = row.querySelector('.wcInfo');
+    const fits = () => row.scrollWidth <= row.clientWidth && (!info || info.clientWidth >= Math.min(380, cw * .38));
+    let n = 1;
+    set('--k', 1); set('--n', n);
+    while (n > .66 && !fits()) set('--n', n -= .04);
+    el.querySelectorAll('[data-fit]').forEach(e => fitText(e, 1));
+    // вылет считается по блокам: scrollHeight прибавляет хвосты букв последней строки
+    const out = box => box.lastElementChild.getBoundingClientRect().bottom > box.getBoundingClientRect().bottom + 1 ||
+      box.firstElementChild.getBoundingClientRect().top < box.getBoundingClientRect().top - 1;
+    const boxes = [body, ...body.querySelectorAll('.wcCols > div:first-child')];
+    for (let k = 1; k > .66 && boxes.some(out);){
+      set('--k', k -= .04);
+      set('--n', Math.min(n, k));
+      el.querySelectorAll('.wcBody [data-fit]').forEach(e => fitText(e, k));
+    }
+    // от города осталась бы пара букв: он и так известен
+    if (city.textContent && city.scrollWidth > city.clientWidth && city.clientWidth < 160 && !city.classList.contains('two')) put(city, '');
+    // дней столько, сколько помещается целиком
+    const list = body.querySelector('.wcWeek');
+    if (list){
+      const rowHeight = Math.max(43, list.firstElementChild ? list.querySelector('svg').getBoundingClientRect().height / SCALE : 0);
+      while (list.childElementCount > 1 && list.childElementCount * rowHeight > list.clientHeight) list.lastElementChild.remove();
+    }
+    body.querySelectorAll('.wcChart').forEach(e => drawWeather(e, hours, deg));
+  });
+}
+
+/// Текст в одну строку, мельче до нижнего предела, затем в две строки; если и так не влезает,
+/// обрезка с многоточием. data-fit — верхний и нижний размер шрифта и единица, если вторая
+/// строка не нужна; by — множитель верхнего размера.
+function fitText(e, by){
+  const [most, min, single] = e.dataset.fit.split(',').map(Number), max = Math.max(min, Math.round(most * by));
+  e.classList.remove('two');
+  for (let s = max; s >= min; s -= 2){
+    e.style.fontSize = s + 'px';
+    if (e.scrollWidth <= e.clientWidth) return;
+  }
+  // во второй строке слово не рвётся по буквам: если самое длинное шире места, текст ещё мельче
+  let size = min;
+  e.style.fontSize = size + 'px';
+  if (single) return;
+  e.classList.add('two');
+  const words = e.textContent.split(/\s+/);
+  while (size > 22 && Math.max(...words.map(w => textWidth(e, w))) > e.clientWidth) e.style.fontSize = --size + 'px';
+}
+
+/// Сутки вперёд: температура линией с заливкой, под ней столбики вероятности осадков.
+function drawWeather(el, hours, deg){
+  const w = el.clientWidth, h = el.clientHeight, n = hours.length;
+  if (w < 60 || h < 120 || n < 2) return;
+  const color = getComputedStyle(document.documentElement).getPropertyValue('--wx').trim();
+  const temps = hours.map(p => p.t), lo = Math.min(...temps), hi = Math.max(...temps), span = Math.max(4, hi - lo), mid = (lo + hi) / 2;
+  const top = 56, bottom = h - 96;
+  const x = i => 24 + i * (w - 48) / (n - 1), y = v => top + (mid + span / 2 - v) / span * (bottom - top);
+  const id = 'g' + Math.random().toString(36).slice(2, 8), line = smoothPath(temps.map((v, i) => [x(i), y(v)]), top - 8, bottom + 8);
+  let s = `<svg width="${w}" height="${h}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>`;
+  const bar = Math.min(18, (w - 48) / n * .6);
+  hours.forEach((p, i) => { if (p.p >= 5) s += `<rect x="${(x(i) - bar / 2).toFixed(1)}" y="${(h - 42 - p.p * .5).toFixed(1)}" width="${bar.toFixed(1)}" height="${(p.p * .5).toFixed(1)}" rx="4" fill="#8fb4e8" opacity="${(.35 + p.p / 180).toFixed(2)}"/>`; });
+  s += `<path d="${line}L${x(n - 1)},${bottom + 20}L${x(0)},${bottom + 20}Z" fill="url(#${id})"/><path d="${line}" fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round"/>`;
+  const step = w < 640 ? 6 : 4;
+  for (let i = 0; i < n; i += step){
+    const anchor = i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle', at = i === 0 ? 4 : i === n - 1 ? w - 4 : x(i);
+    // подпись стоит над самой высокой точкой линии под ней: на узком графике под подписью их несколько
+    const under = Math.ceil((i === 0 || i === n - 1 ? 76 : 42) / ((w - 48) / (n - 1)));
+    const peak = Math.max(...temps.slice(Math.max(0, i - under), i + under + 1));
+    s += `<text x="${at}" y="${y(peak) - 18}" text-anchor="${anchor}" font-size="36" fill="#f0efec">${deg(temps[i])}</text>` +
+      `<text x="${at}" y="${h - 6}" text-anchor="${anchor}" font-size="30" fill="#8b8a85">${hours[i].h}</text>`;
+  }
+  el.innerHTML = s + '</svg>';
+}
 
 const all = sel => grid.querySelectorAll(sel);
 // текст и разметка меняются, только если изменились: иначе каждую секунду пересчитывалась бы вся страница
@@ -1019,6 +1227,7 @@ function renderCards(){
   all('[data-v]').forEach(e => put(e, fmt(val(e.dataset.v), +e.dataset.d || 0)));
   all('[data-t]').forEach(e => put(e, val(e.dataset.t) || ''));
   grid.classList.toggle('blink', (S.q || 0) % 2 === 1);
+  for (const el of grid.children) el.classList.toggle('tall', el.clientHeight > el.clientWidth);
   all('[data-gauge]').forEach(g => {
     const v = val(g.dataset.gauge), f = v == null ? 0 : (v - +g.dataset.min) / (+g.dataset.max - +g.dataset.min);
     const dash = `${(ARC * Math.min(1, Math.max(0, f))).toFixed(1)} ${C}`;
@@ -1063,6 +1272,7 @@ function renderCards(){
 
   renderPlayer();
   renderProcs();
+  renderWeather();
 
   // скорость приходит в КБ/с; от тысячи — в МБ/с с одним знаком
   const rate = kb => kb == null ? ['—', ''] : kb >= 1000 ? [nf(1).format(kb / 1024), tr('mbs')] : [nf(0).format(kb), tr('kbs')];
@@ -1156,7 +1366,7 @@ function plan(){
 }
 
 // цвет виджета — переменная на :root, на неё ссылаются метка, кольцо, полосы и график его карточки
-const COLOR_VARS = {cpu: '--cpu', gpu: '--gpu', mem: '--mem', disks: '--ssd', claude: '--ai', net: '--net', player: '--player', fps: '--fps', procs: '--procs'};
+const COLOR_VARS = {cpu: '--cpu', gpu: '--gpu', mem: '--mem', disks: '--ssd', claude: '--ai', net: '--net', player: '--player', fps: '--fps', procs: '--procs', weather: '--wx'};
 function applyColors(){
   for (const id in COLOR_VARS)
     if (W[id] && W[id].color) document.documentElement.style.setProperty(COLOR_VARS[id], W[id].color);
@@ -1443,24 +1653,34 @@ function tickClock(){
 let headerFor = '';
 
 /// Дата на языке программы, как погода; часы и прочие подписи на языке панели. Если шапке не
-/// хватает места, день недели сокращается («Вс», «Sun»), и только потом обрезается описание
-/// погоды. Проверка — по ширине шапки и описания, и только когда что-то в шапке изменилось.
+/// хватает места, день недели сокращается («Вс», «Sun»), затем описание погоды идёт в две строки
+/// мельче, а без места и на них убирается: погоду показывает значок. Проверка — по ширине шапки и
+/// описания, и только когда что-то в шапке изменилось.
 function fitHeader(){
   const d = new Date(), locale = TR.datelocale || tr('locale');
   const date = w => { const s = d.toLocaleDateString(locale, {weekday: w, day: 'numeric', month: 'long'}); return s.charAt(0).toUpperCase() + s.slice(1); };
   const el = document.getElementById('date'), top = document.getElementById('top'), wxD = document.getElementById('wxD');
   const full = date('long');
-  const key = [full, wxD.textContent, document.getElementById('wx').hidden, document.getElementById('bats')._html, document.getElementById('clock').textContent].join('|');
+  const text = S.weather ? S.weather.text || '' : '';
+  const key = [G.header, full, text, document.getElementById('wx').hidden, document.getElementById('bats')._html, document.getElementById('clock').textContent].join('|');
   if (key === headerFor) return;
   headerFor = key;
-  put(el, full);
+  put(el, full); put(wxD, text);
   wxD.classList.remove('two');
+  wxD.style.fontSize = '';
   if (top.scrollWidth > top.clientWidth || wxD.scrollWidth > wxD.clientWidth) put(el, date('short'));
-  // если от описания погоды видно меньше пяти знаков, оно идёт мельче в две строки;
-  // описание короче пяти знаков и так помещается целиком; место под многоточие считается: без
-  // него при ширине на пять знаков видно только три и «…»
-  const text = wxD.textContent;
-  if (text.length >= 5 && wxD.scrollWidth > wxD.clientWidth && wxD.clientWidth < textWidth(wxD, text.slice(0, 5) + '…')) wxD.classList.add('two');
+  if (wxD.scrollWidth <= wxD.clientWidth) return;
+  const room = wxD.clientWidth, wide = t => textWidth(wxD, t) > room;
+  const words = text.split(/\s+/), five = !wide(text.slice(0, 5) + '…');
+  wxD.classList.add('two');
+  for (let size = 40; size >= 30; size--){
+    wxD.style.fontSize = size + 'px';
+    if (!words.some(wide)) return;
+  }
+  // слово не помещается и мельче: одна строка с многоточием, если от неё видно хотя бы пять знаков
+  wxD.classList.remove('two');
+  wxD.style.fontSize = '';
+  if (!five) put(wxD, '');
 }
 
 /// Ширина строки шрифтом элемента, в px сцены.

@@ -130,7 +130,7 @@ export class Computer {
       ...this.last, 'cpu.name': 'Ryzen 7 7800X3D', 'gpu.name': 'GeForce RTX 4080', q: this.q,
       dimm: [this.ramTemp, this.ramTemp - 1.4],
       disks: [{l: 'C', free: 212, total: 931, temp: 44}, {l: 'D', free: 640, total: 1863, temp: 41}, {l: 'E', free: 96, total: 466, temp: 37}, {l: 'F', free: 1290, total: 3726, temp: 35}],
-      weather: {temp: 7, text: lang === 'ru' ? 'Облачно' : 'Cloudy', icon: 'partly', day: new Date().getHours() > 7 && new Date().getHours() < 20},
+      weather: weather(lang),
       bats: [{k: 'headset', p: 64, c: false}, {k: 'mouse', p: 82, c: true}], batLow: 20,
       claude: {
         h5: this.h5, wk: this.wk, h5reset: hm(reset(3)),
@@ -151,6 +151,22 @@ export class Computer {
     }
     return {s, hist: this.hist};
   }
+}
+
+/// Прогноз от текущего часа: дневной ход температуры, дождь к вечеру и неделя вперёд.
+function weather(lang){
+  const now = new Date(), deg = h => 8.5 + 5 * Math.cos((h - 15) / 12 * Math.PI), day = h => h > 7 && h < 20;
+  const rain = h => Math.round(Math.max(0, 80 - 22 * Math.abs(h - 19)));
+  const hours = Array.from({length: 25}, (_, i) => {
+    const h = (now.getHours() + i) % 24, p = rain(h);
+    return {h: String(h).padStart(2, '0') + ':00', t: deg(h), i: p > 50 ? 'rain' : p > 10 ? 'cloudy' : h > 9 && h < 15 ? 'partly' : 'clear', d: day(h), p};
+  });
+  const week = [[4, 13, 'rain'], [5, 14, 'partly'], [7, 17, 'clear'], [9, 18, 'clear'], [8, 15, 'cloudy'], [6, 11, 'storm'], [3, 10, 'partly']];
+  const date = i => { const d = new Date(now); d.setDate(d.getDate() + i); return d.toLocaleDateString('sv-SE'); };
+  const h = now.getHours() + now.getMinutes() / 60;
+  return {temp: deg(h), feels: deg(h) - 2, text: lang === 'ru' ? 'Переменная облачность' : 'Partly cloudy', icon: 'partly', day: day(h),
+    city: lang === 'ru' ? 'Москва' : 'London', wind: 4, hum: 62, rise: '07:12', set: '19:48', hours,
+    days: week.map(([lo, hi, i], n) => ({d: date(n), lo, hi, i}))};
 }
 
 const BEAT = .53, GLOW_BANDS = 4;

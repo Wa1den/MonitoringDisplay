@@ -89,6 +89,7 @@ public static class WidgetOptions
     {
         ["cpu"] = "#3987e5", ["gpu"] = "#0ca30c", ["mem"] = "#9085e9", ["disks"] = "#c98500",
         ["claude"] = "#d95926", ["net"] = "#199e70", ["player"] = "#f0efec", ["fps"] = "#c3c2b7", ["procs"] = "#d55181",
+        ["weather"] = "#c98500",
     };
 
     public static string Color(Config c, string id) =>

@@ -25,7 +25,7 @@ public static class Loc
     /// old file would hide a reworded string; a mismatched version rewrites the two built-in
     /// files, added languages are left alone.
     /// </summary>
-    const string Version = "6";
+    const string Version = "7";
 
     const string VersionKey = "_version";
     const string NameKey = "_name";
@@ -277,6 +277,8 @@ public static class Loc
         ("widget.player", "Плеер", "Player"),
         ("widget.net", "Сеть", "Network"),
         ("widget.procs", "Топ процессов", "Top processes"),
+        ("widget.weather", "Погода", "Weather"),
+        ("cond.weather", "вероятны осадки", "rain or snow is likely"),
         ("cond.claude", "сессия работает или ждёт ответа", "a session works or waits for an answer"),
         ("cond.player", "играет музыка", "music plays"),
         ("cond.net", "трафик выше порога", "traffic is above the threshold"),
@@ -537,8 +539,12 @@ public static class Loc
         ("claude.limits.none", "нет данных usage-share", "no data from usage-share"),
 
         ("weather.city", "Город", "City"),
-        ("weather.city.note", "Погода Open-Meteo, обновляется раз в 10 минут. Город выбирается из найденных вариантов, пустое поле убирает погоду с панели.",
-                              "Weather from Open-Meteo, refreshed every 10 minutes. The city is picked from the places found; an empty field removes the weather from the panel."),
+        ("weather.city.note", "Погода Open-Meteo, обновляется раз в 10 минут. Город выбирается из найденных вариантов, пустое поле убирает погоду с панели. Пока виджет погоды на экране, в шапке её нет.",
+                              "Weather from Open-Meteo, refreshed every 10 minutes. The city is picked from the places found; an empty field removes the weather from the panel. While the weather widget is on the screen, the header does not show it."),
+        ("weather.color.note", "Цвет метки, графика и полос недели.", "Colour of the mark, the chart and the bars of the week."),
+        ("weather.trigger", "Порог вероятности осадков", "Chance of precipitation threshold"),
+        ("weather.trigger.note", "Виджет по условию показывается, если дождь или снег уже идёт либо его вероятность на ближайшие три часа не ниже порога.",
+                                 "The conditional widget is shown when it already rains or snows, or when the chance of it within three hours is at or above the threshold."),
         ("weather.search", "Искать", "Search"),
         ("weather.search.none", "Ничего не найдено.", "Nothing found."),
         ("weather.search.failed", "Справочник городов недоступен.", "The city directory is unavailable."),
@@ -722,6 +728,12 @@ public static class Loc
         ("tip.clock", "Время", "Time"),
         ("tip.wx.temp", "Температура на улице", "Outside temperature"),
         ("tip.wx.text", "Погода", "Weather"),
+        ("tip.wx.range", "Максимум и минимум за сегодня", "High and low for today"),
+        ("tip.wx.wind", "Ветер и влажность", "Wind and humidity"),
+        ("tip.wx.hours", "Прогноз по часам: температура и вероятность осадков", "Hourly forecast: temperature and chance of precipitation"),
+        ("tip.wx.chart", "Температура на сутки вперёд, столбики — вероятность осадков", "Temperature for the next 24 hours; the bars are the chance of precipitation"),
+        ("tip.wx.week", "Прогноз на неделю: минимум и максимум за день", "Forecast for the week: daily low and high"),
+        ("tip.wx.sun", "Восход и закат", "Sunrise and sunset"),
         ("tip.bat.headset", "Заряд наушников", "Headset charge"),
         ("tip.bat.mouse", "Заряд мыши", "Mouse charge"),
         ("tip.bat.keyboard", "Заряд клавиатуры", "Keyboard charge"),
@@ -769,5 +781,13 @@ public static class Loc
         ("panel.mbs", "МБ/с", "MB/s"),
         ("panel.ago30s", "−30 с", "−30 s"),
         ("panel.ago5m", "−5 мин", "−5 min"),
+        ("panel.weather", "Погода", "Weather"),
+        // содержимое карточки погоды, на языке программы
+        ("panel.wx.feels", "Ощущается {0}", "Feels like {0}"),
+        ("panel.wx.wind", "{0} м/с", "{0} m/s"),
+        ("panel.wx.hum", "влажность {0}%", "humidity {0}%"),
+        ("panel.wx.sun", "восход {0} · закат {1}", "sunrise {0} · sunset {1}"),
+        ("panel.wx.nocity", "Город не задан", "No city set"),
+        ("panel.wx.nodata", "Нет данных", "No data"),
     };
 }

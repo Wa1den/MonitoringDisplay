@@ -170,7 +170,7 @@ public static class Layouts
 
     /// <summary>
     /// Every widget has a large and a small variant; the extra large one, a whole row as the
-    /// game had, only the game, the player, Claude and the process top (the user's decisions of 11.12.2026).
+    /// game had, only the game, the player, Claude, the process top and the weather (the user's decisions).
     /// </summary>
     public static readonly WidgetInfo[] Widgets =
     {
@@ -183,6 +183,7 @@ public static class Layouts
         new("player", new[] { SlotKind.Full, SlotKind.Wide, SlotKind.Small }, true),
         new("net", new[] { SlotKind.Wide, SlotKind.Small }, true),
         new("procs", new[] { SlotKind.Full, SlotKind.Wide, SlotKind.Small }, true),
+        new("weather", new[] { SlotKind.Full, SlotKind.Wide, SlotKind.Small }, true),
     };
 
     public static WidgetInfo? Find(string id) => Widgets.FirstOrDefault(w => w.Id == id);

@@ -77,6 +77,9 @@ public sealed class Config
     public double? WeatherLat { get; set; }
     public double? WeatherLon { get; set; }
 
+    /// <summary>Chance of rain or snow within three hours, %, at which the weather widget comes forward.</summary>
+    public double WeatherTriggerChance { get; set; } = 50;
+
     /// <summary>
     /// Drive letter to AIDA64 temperature sensor, e.g. "C" → "THDD2", for disks the automatic
     /// matching cannot tell apart: two drives of one model differ only by serial, and Windows
