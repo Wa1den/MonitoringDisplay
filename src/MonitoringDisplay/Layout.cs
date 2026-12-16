@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
+using MonitoringDisplay.Plugins;
 using static MonitoringDisplay.Text.Loc;
 
 namespace MonitoringDisplay;
@@ -34,7 +35,10 @@ public sealed record Place(SlotKind Kind, int Cols, int Rows)
 /// </summary>
 public sealed record PanelGrid(string Aspect, string Id, int Columns, int RowCount, Place[] Places, double Scale = 1)
 {
-    public string Title => T("grid." + Aspect.Replace(':', 'x') + "." + Id);
+    /// <summary>The title a plugin gave its grid; null for the program's own.</summary>
+    public string? PluginTitle { get; init; }
+
+    public string Title => PluginTitle ?? T("grid." + Aspect.Replace(':', 'x') + "." + Id);
 }
 
 /// <summary>
@@ -52,10 +56,14 @@ public sealed record Aspect(string Id, int Width, int Height, string Header, Pan
 /// <summary>A widget the panel can show, where it fits and whether a condition brings it forward.</summary>
 public sealed record WidgetInfo(string Id, SlotKind[] Fits, bool HasCondition)
 {
-    public string Title => T("widget." + Id);
+    public string? PluginTitle { get; init; }
+    public string? PluginCondition { get; init; }
+    public string? PluginColor { get; init; }
+
+    public string Title => PluginTitle ?? T("widget." + Id);
 
     /// <summary>What brings the widget forward, in words for the window; null for a widget without a condition.</summary>
-    public string? Condition => HasCondition ? T("cond." + Id) : null;
+    public string? Condition => !HasCondition ? null : PluginCondition ?? T("cond." + Id);
 }
 
 /// <summary>
@@ -107,7 +115,10 @@ public static class Layouts
             return new Place(kind, cols, p.Length > 1 ? p[1] - '0' : 1);
         }).ToArray(), scale);
 
-    public static readonly Aspect[] Aspects = Build();
+    static readonly Aspect[] OwnAspects = Build();
+
+    /// <summary>The program's aspects and grids with those of the running plugins.</summary>
+    public static Aspect[] Aspects { get; private set; } = OwnAspects;
 
     static Aspect[] Build()
     {
@@ -170,9 +181,9 @@ public static class Layouts
 
     /// <summary>
     /// Every widget has a large and a small variant; the extra large one, a whole row as the
-    /// game had, only the game, the player, Claude and the process top (the user's decisions of 11.12.2026).
+    /// game had, only the game, the player, Claude, the process top and the weather (the user's decisions).
     /// </summary>
-    public static readonly WidgetInfo[] Widgets =
+    static readonly WidgetInfo[] OwnWidgets =
     {
         new("cpu", new[] { SlotKind.Wide, SlotKind.Small }, false),
         new("gpu", new[] { SlotKind.Wide, SlotKind.Small }, false),
@@ -183,7 +194,76 @@ public static class Layouts
         new("player", new[] { SlotKind.Full, SlotKind.Wide, SlotKind.Small }, true),
         new("net", new[] { SlotKind.Wide, SlotKind.Small }, true),
         new("procs", new[] { SlotKind.Full, SlotKind.Wide, SlotKind.Small }, true),
+        new("weather", new[] { SlotKind.Full, SlotKind.Wide, SlotKind.Small }, true),
     };
+
+    /// <summary>The program's widgets, then those of the running plugins.</summary>
+    public static WidgetInfo[] Widgets { get; private set; } = OwnWidgets;
+
+    /// <summary>
+    /// A widget or grid of a plugin, by its id "plugin/name". Such ids stay in the settings while
+    /// the plugin is off or missing, so switching it on again brings the layout back.
+    /// </summary>
+    public static bool OfPlugin(string id) => id.Contains('/');
+
+    /// <summary>The name of a widget, also of one whose plugin is off.</summary>
+    public static string WidgetTitle(string id) => Find(id)?.Title ?? T("widget.missing", id);
+
+    /// <summary>Takes the widgets and grids of the running plugins in place of the previous ones.</summary>
+    public static void SetPlugins(IEnumerable<WidgetInfo> widgets, IReadOnlyList<(string Id, PluginGrid Grid)> grids)
+    {
+        Widgets = OwnWidgets.Concat(widgets).ToArray();
+        var aspects = OwnAspects.ToList();
+        foreach (var group in grids.GroupBy(g => g.Grid.Aspect))
+        {
+            int at = aspects.FindIndex(a => a.Id == group.Key);
+            var first = group.First().Grid;
+            var scene = at >= 0 ? aspects[at]
+                : new Aspect(group.Key, first.Width, first.Height, first.Header switch { HeaderStyle.TwoRows => "two", HeaderStyle.Column => "stack", _ => "top" }, [], "", "");
+            // сцена другой величины при тех же пропорциях — масштаб, как у сеток большого экрана
+            var added = group.Select(g => new PanelGrid(group.Key, g.Id, g.Grid.Columns, g.Grid.Rows,
+                g.Grid.Places.Select(p => new Place(PluginHost.Kind(p.Size), p.Columns, p.Rows)).ToArray(), (double)g.Grid.Width / scene.Width) { PluginTitle = g.Grid.Title }).ToArray();
+            if (at >= 0) aspects[at] = scene with { Grids = scene.Grids.Concat(added).ToArray() };
+            else aspects.Add(scene with
+            {
+                Grids = added,
+                MainGrid = added[0].Id,
+                GameGrid = (added.FirstOrDefault(g => g.Places.Any(p => p.Kind == SlotKind.Full)) ?? added[0]).Id
+            });
+        }
+        Aspects = aspects.ToArray();
+    }
+
+    /// <summary>
+    /// Height of the header in the pixels of the scene, 0 without one. A header of several rows
+    /// shrinks by what the settings take out of it; a single row keeps its height.
+    /// </summary>
+    public static int HeaderHeight(Config c, string header)
+    {
+        if (!c.HeaderDate && !c.HeaderWeather && !c.HeaderCharge && !c.HeaderClock) return 0;
+        int Row(bool on, int height) => on ? height : 0;
+        return header switch
+        {
+            "two" => 11 + Math.Max(Row(c.HeaderDate, 72) + Row(c.HeaderWeather, 100), Row(c.HeaderClock, 135) + Row(c.HeaderCharge, 84)),
+            "stack" => 30 + Row(c.HeaderClock, 163) + Row(c.HeaderDate, 82) + Row(c.HeaderWeather, 110) + Row(c.HeaderCharge, 115),
+            _ => 140
+        };
+    }
+
+    /// <summary>Throws when a plugin's grid cannot be laid out: the message goes beside the plugin.</summary>
+    public static void CheckGrid(PluginGrid g)
+    {
+        void Need(bool ok, string what) { if (!ok) throw new InvalidOperationException(T("plugins.error.grid", g.Id, what)); }
+        Need(g.Aspect.Length is > 0 and <= 20 && !g.Aspect.Contains('|'), "Aspect");
+        Need(g.Width is >= 300 and <= 8000 && g.Height is >= 300 and <= 8000, "Width, Height");
+        Need(g.Columns is >= 1 and <= 24 && g.Rows is >= 1 and <= 24, "Columns, Rows");
+        Need(g.Places.Count > 0 && g.Places.All(p => p.Columns >= 1 && p.Columns <= g.Columns && p.Rows >= 1 && p.Rows <= g.Rows), "Places");
+        var grid = new PanelGrid(g.Aspect, g.Id, g.Columns, g.Rows, g.Places.Select(p => new Place(PluginHost.Kind(p.Size), p.Columns, p.Rows)).ToArray());
+        Need(GridPreview.Cells(grid).All(c => c.Row + c.Rows <= g.Rows), "Places > Rows");
+        // к сеткам программы подходит только сцена тех же пропорций: шапка и масштаб общие
+        if (OwnAspects.FirstOrDefault(a => a.Id == g.Aspect) is { } own)
+            Need(Math.Abs((double)g.Width / g.Height / own.Ratio - 1) < .02, "Width : Height ≠ " + g.Aspect);
+    }
 
     public static WidgetInfo? Find(string id) => Widgets.FirstOrDefault(w => w.Id == id);
 
@@ -202,7 +282,7 @@ public static class Layouts
     static string LayoutKey(Aspect a, string screen, PanelGrid g) => a.Id + "|" + screen + "|" + g.Id;
 
     public static PanelGrid GridFor(Config c, Aspect a, string screen) =>
-        a.Grid(c.PanelGrids.TryGetValue(GridKey(a, screen), out var id) ? id : screen == Game ? a.GameGrid : a.MainGrid);
+        a.Grid(c.PanelGrids.TryGetValue(GridKey(a, screen), out var id) && a.Grids.Any(g => g.Id == id) ? id : screen == Game ? a.GameGrid : a.MainGrid);
 
     /// <summary>
     /// The widgets of a screen: the stored layout of its grid, or the default one. The default is
@@ -232,8 +312,8 @@ public static class Layouts
         if (!c.PanelLayouts.ContainsKey(key)) c.PanelLayouts[key] = Default(grid, screen, old);
     }
 
-    static readonly string[] MainOrder = { "cpu", "gpu", "mem", "disks", "claude", "net", "player" };
-    static readonly string[] GameOrder = { "fps", "cpu", "gpu", "mem", "disks", "net", "claude", "player" };
+    static readonly string[] MainOrder = { "cpu", "gpu", "mem", "disks", "claude", "net", "player", "procs", "weather" };
+    static readonly string[] GameOrder = { "fps", "cpu", "gpu", "mem", "disks", "net", "claude", "player", "procs", "weather" };
 
     /// <summary>
     /// Fills the places in order with the first widget that fits and is not on the screen yet:
@@ -288,6 +368,7 @@ public static class Layouts
         foreach (var key in c.PanelGrids.Keys.ToList())
         {
             var parts = key.Split('|');
+            if (c.PanelGrids[key] is { } chosen && OfPlugin(chosen)) continue;
             if (parts.Length != 2 || Aspects.All(a => a.Id != parts[0]) || !Screens.Contains(parts[1])
                 || FindAspect(parts[0]).Grids.All(g => g.Id != c.PanelGrids[key]))
                 c.PanelGrids.Remove(key);
@@ -297,6 +378,7 @@ public static class Layouts
             var parts = key.Split('|');
             var aspect = parts.Length == 3 ? Aspects.FirstOrDefault(a => a.Id == parts[0]) : null;
             var grid = aspect?.Grids.FirstOrDefault(g => g.Id == parts[2]);
+            if (grid == null && parts.Length == 3 && OfPlugin(parts[2]) && c.PanelLayouts[key] != null) continue;
             if (grid == null || !Screens.Contains(parts[1])) { c.PanelLayouts.Remove(key); continue; }
             c.PanelLayouts[key] = Normalize(grid, c.PanelLayouts[key] ?? new());
         }
@@ -309,12 +391,13 @@ public static class Layouts
         {
             var place = grid.Places[i];
             var slot = i < have.Count && have[i] != null ? have[i] : new SlotConfig();
-            string main = Fits(slot.Main, place.Kind) ? slot.Main : Widgets.First(w => w.Fits.Contains(place.Kind)).Id;
+            static bool Away(string id) => OfPlugin(id) && Find(id) == null;
+            string main = Fits(slot.Main, place.Kind) || Away(slot.Main) ? slot.Main : Widgets.First(w => w.Fits.Contains(place.Kind)).Id;
             var wanted = (slot.Triggers ?? new List<string>()).ToList();
             if (wanted.Count == 0 && !string.IsNullOrEmpty(slot.Trigger)) wanted.Add(slot.Trigger);
             var kind = TriggerKind(place);
             var triggers = kind is { } k
-                ? wanted.Where(t => Fits(t, k) && Find(t)?.HasCondition == true && t != main).Distinct().Take(SlotConfig.MaxTriggers).ToList()
+                ? wanted.Where(t => (Away(t) || Fits(t, k) && Find(t)?.HasCondition == true) && t != main).Distinct().Take(SlotConfig.MaxTriggers).ToList()
                 : new List<string>();
             slots.Add(new SlotConfig { Main = main, Triggers = triggers });
         }

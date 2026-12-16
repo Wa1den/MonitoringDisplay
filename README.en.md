@@ -8,14 +8,14 @@
 A monitoring panel for a secondary monitor, full screen or in a window: hardware, game, music,
 network, processes, Claude Code limits, weather and device charge.
 
-**[Open the web demo](https://wa1den.github.io/MonitoringDisplay/?lang=en)**: a live panel in the browser, sixteen example layouts.
+**[Open the web demo](https://wa1den.github.io/MonitoringDisplay/?lang=en)**: a live panel in the browser, seventeen example layouts.
 A ready build is on the [releases](https://github.com/Wa1den/MonitoringDisplay/releases) page.
 
 [![Main screen](docs/panel-en.png)](https://wa1den.github.io/MonitoringDisplay/?lang=en)
 
 ## Widgets
 
-Nine widgets, each with a large and a small view; four also have an extra large one across the
+Ten widgets, each with a large and a small view; five also have an extra large one across the
 full width of the panel.
 
 | Widget | Shows | Extra large | Conditional |
@@ -29,12 +29,14 @@ full width of the panel.
 | **Game** | FPS, 1 % low, frame time, GPU load, frame time or FPS chart | yes | |
 | **Player** | the track from system media sessions: cover, artist, position, equaliser in the colour of the cover | yes | music is playing |
 | **Claude** | Claude Code limits for 5 hours and the week, sessions and their status | yes | a task is running, or a finished one has not been viewed |
+| **Weather** | now, by the hour with the chance of rain, the week, wind, humidity, sunrise and sunset | yes | rain or snow is coming soon |
 
 A conditional widget takes the place of the main one for a while, the other cards stay where
 they are. One place can have up to three of them.
 
 The header above the widgets holds the date, time, weather and the charge of headphones, mouse,
-gamepad and other devices.
+gamepad and other devices. The weather leaves the header while its widget is on the screen.
+Each part of the header can be turned off; with no header, the widgets take its place.
 
 Each widget has its own settings section: colour, chart, scale, thresholds, value sources.
 
@@ -58,6 +60,32 @@ There are grids for screens of five shapes; "auto" takes the one closest to the 
 The panel is drawn on the reference scene and scaled to fill the screen. The font size on top
 of that is adjustable from 50 to 120 %.
 
+## Plugins
+
+A plugin is a DLL that extends the panel. One plugin can add several things at once:
+
+* widgets in any of the three sizes, with data from the internet, another program or the panel
+  itself. They are placed in the layout like the built-in ones, conditional places included, and
+  have a colour of choice;
+* devices whose charge the header shows;
+* grids, also for proportions the program does not have, such as 21:9.
+
+To install a plugin, download the DLL, put it into `%AppData%\MonitoringDisplay\plugins` and
+switch it on in the Plugins section. The program does not need a restart. The code of a plugin
+runs only after it is switched on and has the program's rights, so switch on those you trust.
+
+An error in a plugin is shown beside it in the settings, and the panel goes on working. A layout
+with the widgets of a plugin that is off is kept.
+
+### Available plugins
+
+| Plugin | Adds | Download |
+| --- | --- | --- |
+| [Air quality](plugins/AirQuality) | a widget of three sizes: the European index, PM2.5, PM10, NO₂ and O₃ from Open-Meteo. The city comes from the weather settings. As a conditional widget it appears when the air is bad | [DLL](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.AirQuality.dll) |
+| [HeadsetSwitch and MouseKeep](plugins/SharedCharge) | charge of the headset and the mouse from these programs in the header. Requires HeadsetSwitch 1.2.0 or newer | [DLL](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.SharedCharge.dll) |
+
+[plugins/README.en.md](plugins/README.en.md) describes how to write your own.
+
 ## Settings
 
 ![Settings window](docs/settings-en.png)
@@ -77,8 +105,8 @@ panel takes the whole selected screen or sits in a window on top of other window
   player's equaliser;
 * Claude Code: sessions and their status, limits come from an add-on described
   [below](#claude-limits);
-* charge: Bluetooth devices and gamepads come from Windows. Headphones and mouse can be added
-  from my own programs HeadsetSwitch and MouseKeep, turned on in the Batteries section;
+* charge: Bluetooth devices and gamepads come from Windows. Headphones and mouse from
+  my own programs HeadsetSwitch and MouseKeep are added by a [plugin](plugins/SharedCharge);
 * Open-Meteo: weather.
 
 ## Claude limits

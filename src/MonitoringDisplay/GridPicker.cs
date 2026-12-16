@@ -17,8 +17,6 @@ public static class GridPreview
     // размеры сцены страницы в её пикселях: поля, промежутки, высота шапки по её виду
     const double PadTop = 12, PadBottom = 24, PadSide = 20, HeaderGap = 14, Gap = 16;
 
-    static double HeaderHeight(string header) => header switch { "two" => 230, "stack" => 500, _ => 140 };
-
     static readonly (Color Fill, Color Line) HeaderColor = (Color.FromRgb(0x4a, 0x48, 0x45), Color.FromRgb(0x8a, 0x87, 0x80));
     static readonly (Color Fill, Color Line) FullColor = (Color.FromRgb(0x6e, 0x3a, 0x1c), Color.FromRgb(0xe0, 0x8a, 0x50));
     static readonly (Color Fill, Color Line) WideColor = (Color.FromRgb(0x3d, 0x34, 0x87), Color.FromRgb(0x8a, 0x80, 0xe0));
@@ -52,21 +50,20 @@ public static class GridPreview
         return result;
     }
 
-    /// <summary>The picture of a grid, <paramref name="width"/> wide; with captions of the header and of each place's size.</summary>
-    public static FrameworkElement Draw(Aspect a, PanelGrid g, double width, bool captions)
+    /// <summary>The picture of a grid, <paramref name="width"/> wide; with captions of the header and of each place's size. <paramref name="header"/> is the header's height, 0 without one.</summary>
+    public static FrameworkElement Draw(Aspect a, PanelGrid g, double header, double width, bool captions)
     {
         double sceneW = a.Width * g.Scale, sceneH = a.Height * g.Scale;
         double k = width / sceneW;
         // прозрачный фон ловит мышь между местами: подсказка с названием сетки есть над всей картинкой
         var canvas = new Canvas { Width = width, Height = Math.Round(sceneH * k), ClipToBounds = true, Background = Brushes.Transparent };
 
-        double header = HeaderHeight(a.Header);
-        double top = PadTop + header + HeaderGap;
+        double top = header > 0 ? PadTop + header + HeaderGap : PadBottom;
         double gridW = sceneW - 2 * PadSide, gridH = sceneH - top - PadBottom;
         double cellW = (gridW - Gap * (g.Columns - 1)) / g.Columns;
         double cellH = (gridH - Gap * (g.RowCount - 1)) / g.RowCount;
 
-        Add(canvas, k, PadSide, PadTop, gridW, header, HeaderColor, captions ? T("grid.header") : null);
+        if (header > 0) Add(canvas, k, PadSide, PadTop, gridW, header, HeaderColor, captions ? T("grid.header") : null);
         var cells = Cells(g);
         for (int i = 0; i < cells.Count; i++)
         {
@@ -120,7 +117,7 @@ public sealed class GridPickerDialog : Window
 {
     public string? Result { get; private set; }
 
-    public GridPickerDialog(Aspect aspect, string current, string screenTitle, Window owner)
+    public GridPickerDialog(Aspect aspect, double header, string current, string screenTitle, Window owner)
     {
         Owner = owner;
         Title = T("grid.dialog", aspect.Id, screenTitle);
@@ -137,7 +134,7 @@ public sealed class GridPickerDialog : Window
             string id = grid.Id;
             var button = new Button
             {
-                Content = GridPreview.Draw(aspect, grid, width, captions: true),
+                Content = GridPreview.Draw(aspect, grid, header, width, captions: true),
                 Padding = new Thickness(padding),
                 Margin = new Thickness(margin),
                 BorderThickness = new Thickness(border),

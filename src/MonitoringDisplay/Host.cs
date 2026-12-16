@@ -37,12 +37,10 @@ public sealed class Host : IDisposable
     string? _gameKey;   // список игр в окне, с которым RTSS получил его последний раз
     readonly MediaSource _media;
     readonly PingSource _ping;
-    readonly BatterySource _headset = new("HeadsetSwitch");
-    readonly BatterySource _mouse = new("MouseKeep");
     readonly DeviceBatterySource _devices = new();
 
-    /// <summary>When HeadsetSwitch and MouseKeep last gave a charge; from the start, so the header does not flicker at launch.</summary>
-    DateTime _headsetSeen = DateTime.UtcNow, _mouseSeen = DateTime.UtcNow;
+    /// <summary>When a device of a plugin last gave a charge; from its first second, so the header does not flicker at launch.</summary>
+    readonly Dictionary<string, DateTime> _chargeSeen = new();
     static readonly TimeSpan AbsentAfter = TimeSpan.FromSeconds(10);
     readonly ClaudeSource _claude;
     readonly ProcessSource _procs;
@@ -178,9 +176,20 @@ public sealed class Host : IDisposable
     string _weatherPlace = "";
     DateTime _weatherTime;
 
-    /// <summary>The last charge read from HeadsetSwitch and MouseKeep, for the header page.</summary>
-    public Battery? HeadsetBattery { get; private set; }
-    public Battery? MouseBattery { get; private set; }
+    public PluginHost Plugins { get; }
+
+    /// <summary>Devices of the running plugins with their charge, for the header page.</summary>
+    public IReadOnlyList<PluginHost.Device> PluginDevices { get; private set; } = [];
+
+    /// <summary>The set of running plugins or the language changed: every copy of the page gets their cards anew.</summary>
+    public void PluginsChanged()
+    {
+        Plugins.Apply(_config.Plugins);
+        PluginDevices = Plugins.Devices();
+        foreach (var v in _views) if (v.Ready && v.IsVisible) v.Post(JsonSerializer.Serialize(new { X = Plugins.ForPage() }));
+        _window.Place();
+        Resend();
+    }
 
     /// <summary>Devices whose charge Windows reports, for the header page.</summary>
     public IReadOnlyList<DeviceBattery> DeviceBatteries => _devices.Devices;
@@ -395,6 +404,7 @@ public sealed class Host : IDisposable
     {
         if (!view.Ready) return;
         view.Post(JsonSerializer.Serialize(new { T = PanelStrings() }));
+        view.Post(JsonSerializer.Serialize(new { X = Plugins.ForPage() }));
         var snapshot = new Dictionary<string, object?>
         {
             ["hist"] = _history.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray()),
@@ -403,8 +413,9 @@ public sealed class Host : IDisposable
         if (_last != null) Send(view, _last, null);
     }
 
-    public Host(RunOptions options, Config config)
+    public Host(RunOptions options, Config config, PluginHost plugins)
     {
+        Plugins = plugins;
         _options = options;
         _config = config;
         _disks = new DiskSource(_config);
@@ -460,8 +471,12 @@ public sealed class Host : IDisposable
                 ["datelocale"] = Loc.PanelStrings(_config.Language).GetValueOrDefault("locale", "en-GB")
             };
             // подсказки холста видны в окне настроек, поэтому они на языке программы
-            foreach (var kv in Loc.Table(_config.Language).Where(kv => kv.Key.StartsWith("tip.")))
+            var own = Loc.Table(_config.Language);
+            foreach (var kv in own.Where(kv => kv.Key.StartsWith("tip.")))
                 _panelStrings[kv.Key] = kv.Value;
+            // карточка погоды вся на языке программы, как описание погоды: иначе в ней смешались бы два языка
+            foreach (var kv in own.Where(kv => kv.Key.StartsWith("panel.wx.")))
+                _panelStrings[kv.Key[6..]] = kv.Value;
             _panelStringsFor = key;
         }
         return _panelStrings;
@@ -556,10 +571,13 @@ public sealed class Host : IDisposable
         _weatherCancel?.Cancel();
         _weather = null;
         _weatherError = null;
+        Plugins.Place = null;
         if (_config.WeatherCity.Length == 0) return;
 
         _weatherCancel = CancellationTokenSource.CreateLinkedTokenSource(_cancel.Token);
-        _ = WeatherLoop(new WeatherSource(_config.WeatherCity, _config.WeatherLat, _config.WeatherLon), _weatherCancel.Token);
+        var source = new WeatherSource(_config.WeatherCity, _config.WeatherLat, _config.WeatherLon);
+        SharePlace(source);
+        _ = WeatherLoop(source, _weatherCancel.Token);
     }
 
     void OnDisplaysChanged(object? sender, EventArgs e) =>
@@ -608,6 +626,8 @@ public sealed class Host : IDisposable
                 using var doc = JsonDocument.Parse(text);
                 if (view.IsPreview && doc.RootElement.TryGetProperty("slot", out var slot)) SlotClicked?.Invoke(slot.GetInt32());
                 if (doc.RootElement.TryGetProperty("eq", out var eq)) WantEqualizer(view, eq.GetBoolean());
+                if (doc.RootElement.TryGetProperty("plugin", out var broken) && doc.RootElement.TryGetProperty("error", out var error))
+                    Plugins.PageError(broken.GetString() ?? "", error.GetString() ?? "");
                 if (!view.IsPreview && _moveMode && doc.RootElement.TryGetProperty("drag", out _)) _window.BeginDrag();
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException) { }
@@ -637,6 +657,11 @@ public sealed class Host : IDisposable
             {
                 zoom = Math.Clamp(_config.PanelZoom, 50, 120),
                 header = aspect.Header,
+                hd = new
+                {
+                    date = _config.HeaderDate, wx = _config.HeaderWeather, text = _config.HeaderWeatherText,
+                    bats = _config.HeaderCharge, clock = _config.HeaderClock, height = Layouts.HeaderHeight(_config, aspect.Header)
+                },
                 screens = Layouts.Screens.ToDictionary(sc => sc, sc => Layouts.PageGrid(aspect, Layouts.GridFor(_config, aspect, sc))),
             },
             ["W"] = WidgetOptions.ForPage(_config),
@@ -708,7 +733,8 @@ public sealed class Host : IDisposable
         }
         s["disks"] = _diskList.Select(d => new { l = d.Letter, free = d.FreeGb, total = d.TotalGb, temp = d.Sensor != null ? a.Num(d.Sensor) : null }).ToArray();
 
-        s["weather"] = _weather == null ? null : new { temp = _weather.Temp, feels = _weather.Feels, text = _weather.Text, icon = _weather.Icon, day = _weather.IsDay };
+        s["weather"] = _weather == null ? null : PageWeather(_weather);
+        s["weather.nocity"] = _config.WeatherCity.Length == 0;
 
         // Claude: сессии из ~/.claude/sessions, лимиты из файла мода
         _claude.Refresh();
@@ -721,17 +747,18 @@ public sealed class Host : IDisposable
             sessions = _claude.Sessions.Take(5).Select(x => new { name = x.Name, state = x.State, min = (int)(DateTime.UtcNow - x.Since).TotalMinutes }).ToArray(),
             count = _claude.Sessions.Count
         };
-        // Заряд в шапке: от HeadsetSwitch и MouseKeep, если включены, без данных прочерком; затем
-        // подключённые устройства, о которых знает Windows, кроме скрытых в настройках.
-        var headset = HeadsetBattery = _headset.Read();
-        var mouse = MouseBattery = _mouse.Read();
+        // Заряд в шапке: устройства плагинов, без данных прочерком; затем подключённые устройства,
+        // о которых знает Windows. Скрытых в настройках нет.
+        PluginDevices = Plugins.Devices();
         var now = DateTime.UtcNow;
-        if (headset != null) _headsetSeen = now;
-        if (mouse != null) _mouseSeen = now;
-        bool Shown(bool on, Battery? b, DateTime seen) => on && (b != null || !_config.HideAbsentBatteries || now - seen < AbsentAfter);
         var bats = new List<object>();
-        if (Shown(_config.BatteryHeadset, headset, _headsetSeen)) bats.Add(new { k = "headset", p = headset?.Percent, c = headset?.Charging == true });
-        if (Shown(_config.BatteryMouse, mouse, _mouseSeen)) bats.Add(new { k = "mouse", p = mouse?.Percent, c = mouse?.Charging == true });
+        foreach (var d in PluginDevices)
+        {
+            if (d.Charge != null || !_chargeSeen.ContainsKey(d.Id)) _chargeSeen[d.Id] = now;
+            if (_config.HiddenBatteries.Contains(d.Id)) continue;
+            if (d.Charge != null || !_config.HideAbsentBatteries || now - _chargeSeen[d.Id] < AbsentAfter)
+                bats.Add(new { k = d.Kind, p = d.Charge?.Percent, c = d.Charge?.Charging == true });
+        }
         foreach (var d in _devices.Devices)
             if (d.Connected && !_config.HiddenBatteries.Contains(d.Id)) bats.Add(new { k = d.Kind, p = (int?)d.Percent, c = d.Charging });
         if (_options.FakeBatteries)
@@ -752,11 +779,28 @@ public sealed class Host : IDisposable
         s["procs"] = new { cpu = Rows(_procs.ByCpu), mem = Rows(_procs.ByMemory) };
 
         // условия виджетов «по условию»; у Claude источника пока нет
-        s["active"] = new Dictionary<string, bool>
+        var active = new Dictionary<string, bool>
         {
             ["player"] = _media.Active, ["claude"] = _claude.Active, ["net"] = NetBusy(down, up),
-            ["procs"] = CpuBusy(s["cpu.load"] as double?)
+            ["procs"] = CpuBusy(s["cpu.load"] as double?), ["weather"] = _weather?.RainSoon(_config.WeatherTriggerChance) == true
         };
+        s["active"] = active;
+
+        // значения виджетов плагинов лежат под их именами, числа для графиков копятся вместе с остальными
+        var pluginSeries = new Dictionary<string, double?>();
+        foreach (var w in Plugins.Widgets)
+            PluginHost.Safe(w.Entry, () =>
+            {
+                var values = w.Source.Values;
+                // сериализация здесь, а не вместе со всем сообщением: значение, которого JSON не
+                // принимает, остановило бы всю панель
+                s[w.Id] = JsonSerializer.SerializeToElement(values.ToDictionary(v => v.Key, v => v.Value is double d && !double.IsFinite(d) ? null : v.Value));
+                active[w.Id] = w.Source.Active;
+                foreach (var key in w.Source.History)
+                    pluginSeries[w.Id + "." + key] = values.TryGetValue(key, out var v) && v is IConvertible n and not string and not bool
+                        && Convert.ToDouble(n, System.Globalization.CultureInfo.InvariantCulture) is var number && double.IsFinite(number) ? number : null;
+                return true;
+            }, false);
 
         string gameKey = string.Join("|", _config.GameApps.Select(a => a.Path));
         if (gameKey != _gameKey)
@@ -805,10 +849,11 @@ public sealed class Host : IDisposable
         s["scene"] = game != null && _config.GameScreen ? "game" : "idle";
 
         var add = new Dictionary<string, double?>();
-        foreach (var key in Charted)
+        foreach (var gone in _history.Keys.Where(k => !Charted.Contains(k) && !pluginSeries.ContainsKey(k)).ToList()) _history.Remove(gone);
+        foreach (var key in Charted.Concat(pluginSeries.Keys))
         {
-            var v = s[key] as double?;
-            var q = _history[key];
+            var v = pluginSeries.TryGetValue(key, out var own) ? own : s[key] as double?;
+            if (!_history.TryGetValue(key, out var q)) _history[key] = q = new Queue<double?>();
             q.Enqueue(v);
             while (q.Count > HistoryLength) q.Dequeue();
             add[key] = v;
@@ -878,6 +923,28 @@ public sealed class Host : IDisposable
         return ("demo", _started.ToUniversalTime(), fps, fps * .74, frames);
     }
 
+    /// <summary>The weather for the page: now, the 24 hours ahead with the current one first, and the week.</summary>
+    object PageWeather(Weather w)
+    {
+        var days = w.DaysAhead.Take(7).ToList();
+        return new
+        {
+            temp = w.Temp, feels = w.Feels, text = w.Text, icon = w.Icon, day = w.IsDay,
+            // в настройках город с областью и страной, в заголовке карточки хватает города
+            city = _weatherPlace.Split(',')[0].Trim(), wind = Math.Round(w.Wind), hum = w.Humidity,
+            rise = days.Count > 0 ? days[0].Sunrise.ToString("HH:mm") : null,
+            set = days.Count > 0 ? days[0].Sunset.ToString("HH:mm") : null,
+            hours = w.HoursAhead.Take(25).Select(h => new { h = h.Time.ToString("HH:mm"), t = h.Temp, i = h.Icon, d = h.IsDay, p = h.Rain }).ToArray(),
+            days = days.Select(d => new { d = d.Date.ToString("yyyy-MM-dd"), lo = d.Min, hi = d.Max, i = d.Icon }).ToArray()
+        };
+    }
+
+    /// <summary>Gives the plugins the city once its coordinates are known.</summary>
+    void SharePlace(WeatherSource source)
+    {
+        if (source.Coords is { } at) Plugins.Place = new(source.ResolvedName, at.Lat, at.Lon);
+    }
+
     async Task WeatherLoop(WeatherSource source, CancellationToken token)
     {
         while (!token.IsCancellationRequested)
@@ -887,9 +954,10 @@ public sealed class Host : IDisposable
             {
                 var w = await source.FetchAsync(token);
                 if (token.IsCancellationRequested) return;
+                SharePlace(source);
+                _weatherPlace = source.ResolvedName;
                 _weather = w;
                 _weatherError = null;
-                _weatherPlace = source.ResolvedName;
                 _weatherTime = DateTime.Now;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -959,8 +1027,7 @@ public sealed class Host : IDisposable
         _rtss.Dispose();
         _media.Dispose();
         _ping.Dispose();
-        _headset.Dispose();
-        _mouse.Dispose();
+        Plugins.Dispose();
         _window.Close();
     }
 }

@@ -70,12 +70,24 @@ public sealed class Config
     public int? PanelX { get; set; }
     public int? PanelY { get; set; }
 
+    /// <summary>What the header shows. With nothing on, there is no header and the widgets take its place.</summary>
+    public bool HeaderDate { get; set; } = true;
+    public bool HeaderWeather { get; set; } = true;
+
+    /// <summary>The weather in words beside the temperature, e.g. "Light rain".</summary>
+    public bool HeaderWeatherText { get; set; } = true;
+    public bool HeaderCharge { get; set; } = true;
+    public bool HeaderClock { get; set; } = true;
+
     /// <summary>City for Open-Meteo; empty hides the weather.</summary>
     public string WeatherCity { get; set; } = "";
 
     /// <summary>Coordinates of the city picked from the search; empty for a name typed before 0.15.1, which is looked up.</summary>
     public double? WeatherLat { get; set; }
     public double? WeatherLon { get; set; }
+
+    /// <summary>Chance of rain or snow within three hours, %, at which the weather widget comes forward.</summary>
+    public double WeatherTriggerChance { get; set; } = 50;
 
     /// <summary>
     /// Drive letter to AIDA64 temperature sensor, e.g. "C" → "THDD2", for disks the automatic
@@ -84,14 +96,19 @@ public sealed class Config
     /// </summary>
     public Dictionary<string, string> DiskSensors { get; set; } = new();
 
-    /// <summary>The header shows the charge HeadsetSwitch and MouseKeep share. Off by default: both are separate programs.</summary>
-    public bool BatteryHeadset { get; set; }
-    public bool BatteryMouse { get; set; }
+    /// <summary>Plugins switched on, by the name of their DLL or folder (<see cref="PluginHost"/>).</summary>
+    public List<string> Plugins { get; set; } = new();
 
-    /// <summary>The headset and the mouse leave the header after 10 s without data, instead of a dash.</summary>
+    /// <summary>The charge of HeadsetSwitch and MouseKeep in files before 0.16.0; read once by <see cref="PluginHost.Migrate"/>, never written.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? BatteryHeadset { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? BatteryMouse { get; set; }
+
+    /// <summary>A device of a plugin leaves the header after 10 s without data, instead of a dash.</summary>
     public bool HideAbsentBatteries { get; set; } = true;
 
-    /// <summary>Devices whose charge Windows reports but the header does not show, by id (<see cref="Sources.DeviceBatterySource"/>).</summary>
+    /// <summary>Devices the header does not show, by id: of Windows (<see cref="Sources.DeviceBatterySource"/>) and of plugins ("plugin/device").</summary>
     public List<string> HiddenBatteries { get; set; } = new();
 
     /// <summary>Charge below which, in percent, the header shows the number on a red plate.</summary>
@@ -218,17 +235,23 @@ public sealed class Config
         return JsonSerializer.Serialize(copy) + c.Autostart;
     }
 
-    public static Config Load()
+    /// <summary>
+    /// Reads the settings. <paramref name="plugins"/> starts the plugins before the layouts are
+    /// checked: their widgets and grids have to be known by then.
+    /// </summary>
+    public static Config Load(Action<Config>? plugins = null)
     {
         try
         {
             if (File.Exists(FilePath))
             {
                 var config = JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath)) ?? new Config();
+                config.Plugins ??= new();
+                config.HiddenBatteries ??= new();
+                plugins?.Invoke(config);
                 Layouts.Normalize(config, config.PanelLayout);
                 config.PanelLayout = null;
                 config.Widgets ??= new();
-                config.HiddenBatteries ??= new();
                 config.SensorIds ??= new();
                 config.GameApps ??= new();
                 return config;
@@ -238,7 +261,9 @@ public sealed class Config
         {
             Log.Write("настройки", "config.json не прочитан, взяты умолчания: " + ex.Message);
         }
-        return Fresh();
+        var fresh = Fresh();
+        plugins?.Invoke(fresh);
+        return fresh;
     }
 
     /// <summary>

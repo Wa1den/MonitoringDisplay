@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>MonitoringDisplay.AirQuality</AssemblyName>
+    <RootNamespace>MonitoringDisplay.AirQuality</RootNamespace>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <DebugType>none</DebugType>
+    <Version>1.0.0</Version>
+    <Authors>Wa1den</Authors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- контракт плагин получает от программы, своя копия рядом не нужна -->
+    <ProjectReference Include="..\..\src\MonitoringDisplay.Plugins\MonitoringDisplay.Plugins.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+</Project>

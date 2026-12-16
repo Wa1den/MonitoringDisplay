@@ -2,7 +2,8 @@
 
 const COLORS = {blue: '#3987e5', green: '#0ca30c', aqua: '#199e70', violet: '#9085e9', yellow: '#c98500',
   orange: '#d95926', magenta: '#d55181', red: '#e66767', white: '#f0efec', grey: '#c3c2b7'};
-const DEFAULT = {cpu: 'blue', gpu: 'green', mem: 'violet', disks: 'yellow', claude: 'orange', net: 'aqua', player: 'white', fps: 'grey', procs: 'magenta'};
+const DEFAULT = {cpu: 'blue', gpu: 'green', mem: 'violet', disks: 'yellow', claude: 'orange', net: 'aqua', player: 'white', fps: 'grey', procs: 'magenta',
+  weather: 'yellow'};
 
 /// Настройки виджетов в том виде, в каком их шлёт программа (WidgetOptions.ForPage).
 export function widgets(colors = {}, options = {}){
@@ -42,6 +43,9 @@ export const VARIANTS = [
   {id: 'claude', grid: grid(1920, 1080, 'top', 6, 2, 'F W W'), slots: ['claude', 'cpu', 'net'],
     title: {ru: 'Claude Code', en: 'Claude Code'},
     text: {ru: 'Лимиты на 5 часов и неделю, сессии и их состояние.', en: 'Limits for 5 hours and the week, sessions and their status.'}},
+  {id: 'weather', grid: grid(1920, 1080, 'top', 6, 2, 'F S S S'), slots: ['weather', 'cpu', 'gpu', 'net'],
+    title: {ru: 'Погода', en: 'Weather'},
+    text: {ru: 'Сутки по часам с вероятностью осадков и неделя вперёд.', en: 'The next 24 hours with the chance of rain, and the week ahead.'}},
   {id: 'procs', grid: grid(1920, 1080, 'top', 6, 2, 'F S S S'), slots: ['procs', 'cpu', 'mem', 'net'], colors: {procs: 'blue', cpu: 'aqua'},
     title: {ru: 'Процессы', en: 'Processes'},
     text: {ru: 'Программы, которые больше всего занимают процессор и память.', en: 'Programs that use the most processor time and memory.'}},

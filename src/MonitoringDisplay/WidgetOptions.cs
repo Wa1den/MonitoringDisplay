@@ -89,10 +89,13 @@ public static class WidgetOptions
     {
         ["cpu"] = "#3987e5", ["gpu"] = "#0ca30c", ["mem"] = "#9085e9", ["disks"] = "#c98500",
         ["claude"] = "#d95926", ["net"] = "#199e70", ["player"] = "#f0efec", ["fps"] = "#c3c2b7", ["procs"] = "#d55181",
+        ["weather"] = "#c98500",
     };
 
     public static string Color(Config c, string id) =>
-        Get(c, id).Color is { Length: 7 } color ? color : DefaultColors.GetValueOrDefault(id, "#c3c2b7");
+        Get(c, id).Color is { Length: 7 } color ? color
+        : Layouts.Find(id)?.PluginColor is { } own && System.Text.RegularExpressions.Regex.IsMatch(own, "^#[0-9a-fA-F]{6}$") ? own
+        : DefaultColors.GetValueOrDefault(id, "#c3c2b7");
 
     /// <summary>The video memory colour as chosen: empty while it follows the GPU widget.</summary>
     public static string VramChoice(Config c) => Get(c, "mem").VramColor is { Length: 7 } color ? color : "";
@@ -162,7 +165,7 @@ public static class WidgetOptions
     }
 
     /// <summary>What the page gets: every widget with its settings resolved.</summary>
-    public static Dictionary<string, object> ForPage(Config c) => DefaultColors.Keys.ToDictionary(id => id, id => (object)new
+    public static Dictionary<string, object> ForPage(Config c) => Layouts.Widgets.Select(w => w.Id).ToDictionary(id => id, id => (object)new
     {
         color = Color(c, id),
         chart = Chart(c, id),

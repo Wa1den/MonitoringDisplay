@@ -25,7 +25,7 @@ public static class Loc
     /// old file would hide a reworded string; a mismatched version rewrites the two built-in
     /// files, added languages are left alone.
     /// </summary>
-    const string Version = "6";
+    const string Version = "8";
 
     const string VersionKey = "_version";
     const string NameKey = "_name";
@@ -227,6 +227,7 @@ public static class Loc
         ("nav.claude", "Claude", "Claude"),
         ("nav.weather", "Погода", "Weather"),
         ("nav.bats", "Заряд", "Batteries"),
+        ("nav.plugins", "Плагины", "Plugins"),
         ("nav.general", "Общее", "General"),
 
         ("title.show", "Показать", "Show"),
@@ -277,6 +278,9 @@ public static class Loc
         ("widget.player", "Плеер", "Player"),
         ("widget.net", "Сеть", "Network"),
         ("widget.procs", "Топ процессов", "Top processes"),
+        ("widget.weather", "Погода", "Weather"),
+        ("widget.missing", "{0} (плагин выключен)", "{0} (plugin is off)"),
+        ("cond.weather", "вероятны осадки", "rain or snow is likely"),
         ("cond.claude", "сессия работает или ждёт ответа", "a session works or waits for an answer"),
         ("cond.player", "играет музыка", "music plays"),
         ("cond.net", "трафик выше порога", "traffic is above the threshold"),
@@ -315,6 +319,13 @@ public static class Loc
         ("layout.trigger.none", "нет", "none"),
         ("layout.trigger.item", "{0}, когда {1}", "{0} when {1}"),
 
+        ("header.header", "Шапка", "Header"),
+        ("header.note", "Если выключить всё, виджеты займут место шапки.", "With everything off, the widgets take the header's place."),
+        ("header.date", "Показывать дату", "Show the date"),
+        ("header.weather", "Показывать погоду", "Show the weather"),
+        ("header.text", "Показывать текст прогноза", "Show the weather description"),
+        ("header.charge", "Показывать заряд устройств", "Show device charge"),
+        ("header.clock", "Показывать часы", "Show the clock"),
         ("panel.screen.header", "Экран панели", "Panel screen"),
         ("panel.screen", "Экран", "Screen"),
         ("panel.screen.note", "Экран запоминается по модели. При его отключении панель скрывается, при подключении появляется снова.",
@@ -537,8 +548,12 @@ public static class Loc
         ("claude.limits.none", "нет данных usage-share", "no data from usage-share"),
 
         ("weather.city", "Город", "City"),
-        ("weather.city.note", "Погода Open-Meteo, обновляется раз в 10 минут. Город выбирается из найденных вариантов, пустое поле убирает погоду с панели.",
-                              "Weather from Open-Meteo, refreshed every 10 minutes. The city is picked from the places found; an empty field removes the weather from the panel."),
+        ("weather.city.note", "Погода Open-Meteo, обновляется раз в 10 минут. Город выбирается из найденных вариантов, пустое поле убирает погоду с панели. Пока виджет погоды на экране, в шапке её нет.",
+                              "Weather from Open-Meteo, refreshed every 10 minutes. The city is picked from the places found; an empty field removes the weather from the panel. While the weather widget is on the screen, the header does not show it."),
+        ("weather.color.note", "Цвет метки, графика и полос недели.", "Colour of the mark, the chart and the bars of the week."),
+        ("weather.trigger", "Порог вероятности осадков", "Chance of precipitation threshold"),
+        ("weather.trigger.note", "Виджет по условию показывается, если дождь или снег уже идёт либо его вероятность на ближайшие три часа не ниже порога.",
+                                 "The conditional widget is shown when it already rains or snows, or when the chance of it within three hours is at or above the threshold."),
         ("weather.search", "Искать", "Search"),
         ("weather.search.none", "Ничего не найдено.", "Nothing found."),
         ("weather.search.failed", "Справочник городов недоступен.", "The city directory is unavailable."),
@@ -571,11 +586,24 @@ public static class Loc
 
         ("bats.low", "Порог низкого заряда", "Low charge threshold"),
         ("bats.low.note", "Заряд ниже порога выделяется красным.", "A charge below the threshold is marked red."),
-        ("bats.modules", "Сторонние модули", "Third-party modules"),
-        ("bats.modules.note", "Заряд передают отдельные программы, пока они запущены.", "The charge comes from separate programs while they run."),
-        ("bats.headset", "Наушники (HeadsetSwitch)", "Headset (HeadsetSwitch)"),
-        ("bats.headset.note", "Требуется HeadsetSwitch 1.2.0 или новее.", "Requires HeadsetSwitch 1.2.0 or later."),
-        ("bats.mouse", "Мышь (MouseKeep)", "Mouse (MouseKeep)"),
+        ("bats.plugins", "Устройства плагинов", "Plugin devices"),
+        ("bats.plugins.none", "Включённые плагины не добавляют устройств.", "The plugins that are on add no devices."),
+        ("plugins.note", "DLL плагина или папка с ней кладётся в папку плагинов. Код плагина запускается только после включения.",
+                         "Put the plugin's DLL, or a folder with it, into the plugins folder. A plugin's code runs only once it is switched on."),
+        ("plugins.trust", "Плагин работает с правами программы. Включайте только те, которым доверяете.", "A plugin runs with the program's rights. Switch on only those you trust."),
+        ("plugins.folder", "Папка плагинов", "Plugins folder"),
+        ("plugins.none", "В папке нет плагинов.", "The folder has no plugins."),
+        ("plugins.docs", "Готовые плагины и как написать свой", "Available plugins and how to write one"),
+        ("plugins.widgets", "Виджеты", "Widgets"),
+        ("plugins.devices", "Устройства", "Devices"),
+        ("plugins.grids", "Сетки", "Grids"),
+        ("plugins.color", "Цвет: {0}", "Colour: {0}"),
+        ("plugins.error.empty", "В DLL нет класса плагина.", "The DLL has no plugin class."),
+        ("plugins.error.version", "Плагин собран под версию контракта {0}, программе нужна {1}.", "The plugin is built for contract version {0}, the program needs {1}."),
+        ("plugins.error.id", "Недопустимый Id «{0}»: нужны латинские буквы, цифры и дефис.", "Invalid Id “{0}”: Latin letters, digits and dashes only."),
+        ("plugins.error.twice", "Id «{0}» уже занят.", "The Id “{0}” is already taken."),
+        ("plugins.error.sizes", "У виджета «{0}» не указан ни один размер.", "The widget “{0}” has no sizes."),
+        ("plugins.error.grid", "Сетка «{0}» не подходит, ошибка в {1}.", "The grid “{0}” does not fit, the error is in {1}."),
         ("bats.hide", "Скрывать без данных", "Hide without data"),
         ("bats.hide.note", "Устройство убирается из шапки через 10 секунд без данных. Если выключено, вместо заряда показан прочерк.",
                            "A device leaves the header after 10 seconds without data. When off, a dash is shown instead of the charge."),
@@ -722,6 +750,12 @@ public static class Loc
         ("tip.clock", "Время", "Time"),
         ("tip.wx.temp", "Температура на улице", "Outside temperature"),
         ("tip.wx.text", "Погода", "Weather"),
+        ("tip.wx.range", "Максимум и минимум за сегодня", "High and low for today"),
+        ("tip.wx.wind", "Ветер и влажность", "Wind and humidity"),
+        ("tip.wx.hours", "Прогноз по часам: температура и вероятность осадков", "Hourly forecast: temperature and chance of precipitation"),
+        ("tip.wx.chart", "Температура на сутки вперёд, столбики — вероятность осадков", "Temperature for the next 24 hours; the bars are the chance of precipitation"),
+        ("tip.wx.week", "Прогноз на неделю: минимум и максимум за день", "Forecast for the week: daily low and high"),
+        ("tip.wx.sun", "Восход и закат", "Sunrise and sunset"),
         ("tip.bat.headset", "Заряд наушников", "Headset charge"),
         ("tip.bat.mouse", "Заряд мыши", "Mouse charge"),
         ("tip.bat.keyboard", "Заряд клавиатуры", "Keyboard charge"),
@@ -769,5 +803,14 @@ public static class Loc
         ("panel.mbs", "МБ/с", "MB/s"),
         ("panel.ago30s", "−30 с", "−30 s"),
         ("panel.ago5m", "−5 мин", "−5 min"),
+        ("panel.plugin.off", "Плагин выключен", "Plugin is off"),
+        ("panel.weather", "Погода", "Weather"),
+        // содержимое карточки погоды, на языке программы
+        ("panel.wx.feels", "Ощущается {0}", "Feels like {0}"),
+        ("panel.wx.wind", "{0} м/с", "{0} m/s"),
+        ("panel.wx.hum", "влажность {0}%", "humidity {0}%"),
+        ("panel.wx.sun", "восход {0} · закат {1}", "sunrise {0} · sunset {1}"),
+        ("panel.wx.nocity", "Город не задан", "No city set"),
+        ("panel.wx.nodata", "Нет данных", "No data"),
     };
 }
