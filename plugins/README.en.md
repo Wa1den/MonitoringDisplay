@@ -19,8 +19,8 @@ switch on only those you trust.
 
 | Plugin | Adds |
 | --- | --- |
-| [SharedCharge](SharedCharge) | charge of the headset and the mouse from HeadsetSwitch 1.2.0+ and MouseKeep; the DLL is in the [releases](https://github.com/Wa1den/MonitoringDisplay/releases) |
-| [AirQuality](AirQuality) | an example for authors: an air quality widget of three sizes with Open-Meteo data and two 21:9 grids. The coordinates are set in `%AppData%\MonitoringDisplay\plugin-data\air-quality\settings.json` |
+| [MonitoringDisplay.AirQuality.dll](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.AirQuality.dll) | an air quality widget of three sizes with Open-Meteo data, the city comes from the weather settings. Also the example for authors, [source](AirQuality) |
+| [MonitoringDisplay.SharedCharge.dll](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.SharedCharge.dll) | charge of the headset and the mouse from HeadsetSwitch 1.2.0+ and MouseKeep, [source](SharedCharge) |
 
 ## Writing your own
 
@@ -33,6 +33,11 @@ dotnet build plugins/AirQuality -c Release
 
 A plugin is a public class implementing `IPanelPlugin` with a parameterless constructor. All
 members are described in [PluginApi.cs](../src/MonitoringDisplay.Plugins/PluginApi.cs).
+
+`Start` receives an `IPluginContext`: the plugin's folder for settings and cache (`DataFolder`),
+the program's language (`Language`), the city of the weather settings with its coordinates
+(`Place`) and the journal (`Log`). The language and the city change on the go, so read them anew
+each time.
 
 ### Widget
 
@@ -71,3 +76,11 @@ there is no data. The device appears in the Batteries section, where it can be h
 `PluginGrid` describes the scene in pixels, the number of columns and rows, and the places in
 order. The proportions can be any. If the program already has them (16:9, 9:16, 4:1, 1:4), the
 grid joins its own ones.
+
+```csharp
+// a 2520×1080 scene, eight columns, two rows: two large places and a small one, four small below
+static readonly GridPlace Small = new(PlaceSize.Small, 2), Large = new(PlaceSize.Large, 3);
+
+public IReadOnlyList<PluginGrid> Grids =>
+    [new("wide", "2 large, 5 small", "21:9", 2520, 1080, 8, 2, [Large, Large, Small, Small, Small, Small, Small])];
+```

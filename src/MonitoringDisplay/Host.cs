@@ -571,10 +571,13 @@ public sealed class Host : IDisposable
         _weatherCancel?.Cancel();
         _weather = null;
         _weatherError = null;
+        Plugins.Place = null;
         if (_config.WeatherCity.Length == 0) return;
 
         _weatherCancel = CancellationTokenSource.CreateLinkedTokenSource(_cancel.Token);
-        _ = WeatherLoop(new WeatherSource(_config.WeatherCity, _config.WeatherLat, _config.WeatherLon), _weatherCancel.Token);
+        var source = new WeatherSource(_config.WeatherCity, _config.WeatherLat, _config.WeatherLon);
+        SharePlace(source);
+        _ = WeatherLoop(source, _weatherCancel.Token);
     }
 
     void OnDisplaysChanged(object? sender, EventArgs e) =>
@@ -936,6 +939,12 @@ public sealed class Host : IDisposable
         };
     }
 
+    /// <summary>Gives the plugins the city once its coordinates are known.</summary>
+    void SharePlace(WeatherSource source)
+    {
+        if (source.Coords is { } at) Plugins.Place = new(source.ResolvedName, at.Lat, at.Lon);
+    }
+
     async Task WeatherLoop(WeatherSource source, CancellationToken token)
     {
         while (!token.IsCancellationRequested)
@@ -945,6 +954,7 @@ public sealed class Host : IDisposable
             {
                 var w = await source.FetchAsync(token);
                 if (token.IsCancellationRequested) return;
+                SharePlace(source);
                 _weatherPlace = source.ResolvedName;
                 _weather = w;
                 _weatherError = null;

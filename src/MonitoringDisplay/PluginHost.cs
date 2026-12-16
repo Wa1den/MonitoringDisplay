@@ -176,7 +176,7 @@ public sealed class PluginHost : IDisposable
 
                 string data = Path.Combine(Config.Folder, "plugin-data", id);
                 Directory.CreateDirectory(data);
-                plugin.Start(new Context(id, data));
+                plugin.Start(new Context(this, id, data));
                 e.Plugins.Add(plugin);
                 Log.Write("плагины", $"запущен {id}, {e.Path}");
             }
@@ -188,9 +188,14 @@ public sealed class PluginHost : IDisposable
         }
     }
 
-    sealed record Context(string Id, string DataFolder) : IPluginContext
+    /// <summary>The city of the weather, for the plugins; set by <see cref="Host"/>, read on their threads.</summary>
+    public PluginPlace? Place { get => _place; set => _place = value; }
+    volatile PluginPlace? _place;
+
+    sealed record Context(PluginHost Host, string Id, string DataFolder) : IPluginContext
     {
         public string Language => Text.Loc.Language;
+        public PluginPlace? Place => Host.Place;
         public void Log(string text) => MonitoringDisplay.Log.Write("плагин " + Id, text);
     }
 

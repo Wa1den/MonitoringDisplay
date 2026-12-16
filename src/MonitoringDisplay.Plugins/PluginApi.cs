@@ -62,9 +62,21 @@ public interface IPluginContext
     /// </summary>
     string Language { get; }
 
+    /// <summary>
+    /// The city of the weather settings; null while none is set or its coordinates are not found
+    /// yet. Changes while the plugin runs. May be read from any thread.
+    /// </summary>
+    PluginPlace? Place { get; }
+
     /// <summary>Writes a line to the program's journal. May be called from any thread.</summary>
     void Log(string text);
 }
+
+/// <summary>A place on the map.</summary>
+/// <param name="Name">Name of the city as the settings show it.</param>
+/// <param name="Latitude">Degrees, north is positive.</param>
+/// <param name="Longitude">Degrees, east is positive.</param>
+public sealed record PluginPlace(string Name, double Latitude, double Longitude);
 
 /// <summary>The three standard sizes of a place on the panel.</summary>
 public enum PlaceSize

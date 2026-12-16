@@ -77,6 +77,9 @@ public sealed class WeatherSource
     /// <summary>The place the weather is for, to check the right one was found.</summary>
     public string ResolvedName { get; private set; }
 
+    /// <summary>Where the place is; null until a bare name is looked up.</summary>
+    public (double Lat, double Lon)? Coords => _coords;
+
     /// <summary>A city picked from the search has its coordinates; a bare name is looked up on the first request.</summary>
     public WeatherSource(string city, double? lat, double? lon)
     {

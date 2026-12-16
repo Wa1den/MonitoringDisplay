@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
+
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
@@ -11,10 +11,8 @@ using MonitoringDisplay.Plugins;
 namespace MonitoringDisplay.AirQuality;
 
 /// <summary>
-/// An example plugin: a widget of all three sizes with data from the internet, and two grids
-/// for a 21:9 screen.
-///
-/// The place is read from settings.json in the plugin's data folder: {"lat": 52.52, "lon": 13.41}.
+/// Air quality from Open-Meteo: a widget of all three sizes, for the city of the weather settings.
+/// Also the example for authors of plugins.
 /// </summary>
 public sealed class AirQualityPlugin : IPanelPlugin
 {
@@ -27,18 +25,11 @@ public sealed class AirQualityPlugin : IPanelPlugin
     public int ApiVersion => PluginApi.Version;
     public string Id => "air-quality";
     public string Name => Russian ? "Качество воздуха" : "Air quality";
-    public string Description => Russian ? "Виджет с данными Open-Meteo и сетки для экрана 21:9." : "A widget with Open-Meteo data and grids for a 21:9 screen.";
+    public string Description => Russian ? "Виджет с данными Open-Meteo. Город берётся из настроек погоды." : "A widget with Open-Meteo data. The city comes from the weather settings.";
 
     public IReadOnlyList<IPanelWidget> Widgets => [_widget];
 
-    static readonly GridPlace Small = new(PlaceSize.Small, 2), Large = new(PlaceSize.Large, 3), Extra = new(PlaceSize.ExtraLarge, 8);
 
-    // сцена 2520×1080: восемь колонок, малое место две колонки, как в 16:9
-    public IReadOnlyList<PluginGrid> Grids =>
-    [
-        new("wide", Russian ? "2 больших и малое, 4 малых" : "2 large and a small, 4 small", "21:9", 2520, 1080, 8, 2, [Large, Large, Small, Small, Small, Small, Small]),
-        new("extra", Russian ? "Огромное, 4 малых" : "Extra large, 4 small", "21:9", 2520, 1080, 8, 2, [Extra, Small, Small, Small, Small])
-    ];
 
     public void Start(IPluginContext context)
     {
@@ -46,37 +37,48 @@ public sealed class AirQualityPlugin : IPanelPlugin
         _ = Task.Run(LoopAsync);
     }
 
-    /// <summary>Asks the service every 15 minutes; the widget keeps the last answer.</summary>
+    /// <summary>
+    /// Asks the service every 15 minutes and at once for another city; the widget keeps the last
+    /// answer. The city is looked at every two seconds: the program does not tell of its change.
+    /// </summary>
     async Task LoopAsync()
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        PluginPlace? shown = null;
+        var next = DateTime.MinValue;
+        // при запуске программы город приходит чуть позже плагина: до второго взгляда его отсутствие не показывается
+        bool first = true;
         while (!_stop.IsCancellationRequested)
         {
-            var wait = TimeSpan.FromMinutes(15);
-            try { _widget.Values = await FetchAsync(http); }
-            catch (Exception ex) when (!_stop.IsCancellationRequested)
+            var place = _context!.Place;
+            if (place != shown || !first && _widget.Values.Count == 0)
             {
-                _context!.Log(ex.Message);
-                wait = TimeSpan.FromMinutes(1);
+                shown = place;
+                next = DateTime.MinValue;
+                _widget.Values = new Dictionary<string, object?> { ["city"] = place?.Name };
             }
-            try { await Task.Delay(wait, _stop.Token); } catch (OperationCanceledException) { return; }
+            first = false;
+            if (place != null && DateTime.UtcNow >= next)
+                try
+                {
+                    _widget.Values = await FetchAsync(http, place);
+                    next = DateTime.UtcNow.AddMinutes(15);
+                }
+                catch (Exception ex) when (!_stop.IsCancellationRequested)
+                {
+                    _context.Log(ex.Message);
+                    next = DateTime.UtcNow.AddMinutes(1);
+                }
+                catch (OperationCanceledException) { return; }
+            try { await Task.Delay(2000, _stop.Token); } catch (OperationCanceledException) { return; }
         }
     }
 
-    async Task<Dictionary<string, object?>> FetchAsync(HttpClient http)
+    async Task<Dictionary<string, object?>> FetchAsync(HttpClient http, PluginPlace place)
     {
-        double lat = 52.52, lon = 13.41;
-        string file = Path.Combine(_context!.DataFolder, "settings.json");
-        if (File.Exists(file))
-        {
-            using var settings = JsonDocument.Parse(await File.ReadAllTextAsync(file, _stop.Token));
-            lat = settings.RootElement.GetProperty("lat").GetDouble();
-            lon = settings.RootElement.GetProperty("lon").GetDouble();
-        }
-        else await File.WriteAllTextAsync(file, "{\"lat\": 52.52, \"lon\": 13.41}", _stop.Token);
 
         string url = string.Create(CultureInfo.InvariantCulture,
-            $"https://air-quality-api.open-meteo.com/v1/air-quality?latitude={lat}&longitude={lon}&current=european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone");
+            $"https://air-quality-api.open-meteo.com/v1/air-quality?latitude={place.Latitude}&longitude={place.Longitude}&current=european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone");
         using var answer = JsonDocument.Parse(await http.GetStringAsync(url, _stop.Token));
         var now = answer.RootElement.GetProperty("current");
         double? Get(string name) => now.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
@@ -84,6 +86,7 @@ public sealed class AirQualityPlugin : IPanelPlugin
         // новый словарь вместо правки прежнего: программа читает его со своего потока
         return new()
         {
+            ["city"] = place.Name,
             ["aqi"] = Get("european_aqi"), ["pm25"] = Get("pm2_5"), ["pm10"] = Get("pm10"), ["no2"] = Get("nitrogen_dioxide"), ["o3"] = Get("ozone")
         };
     }
@@ -146,13 +149,14 @@ sealed class AirWidget : IPanelWidget
         }
         """;
 
-    // то, чего не умеют атрибуты: слово по числу
+    // то, чего не умеют атрибуты: слово по числу. Без города вместо слова подсказка
     public string Script
     {
         get
         {
             string words = Russian ? "'отлично','хорошо','средне','плохо','очень плохо'" : "'excellent','good','fair','poor','very poor'";
-            return $"card.querySelector('.verdict').textContent = values.aqi == null ? '' : [{words}][Math.min(4, Math.floor(values.aqi / 20))];";
+            string none = Russian ? "город не задан" : "no city set";
+            return $"card.querySelector('.verdict').textContent = values.city === null ? '{none}' : values.aqi == null ? '' : [{words}][Math.min(4, Math.floor(values.aqi / 20))];";
         }
     }
 }

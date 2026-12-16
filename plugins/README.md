@@ -19,8 +19,8 @@
 
 | Плагин | Что добавляет |
 | --- | --- |
-| [SharedCharge](SharedCharge) | заряд наушников и мыши из HeadsetSwitch 1.2.0+ и MouseKeep; DLL лежит в [релизах](https://github.com/Wa1den/MonitoringDisplay/releases) |
-| [AirQuality](AirQuality) | пример для авторов: виджет качества воздуха трёх размеров с данными Open-Meteo и две сетки 21:9. Координаты задаются в `%AppData%\MonitoringDisplay\plugin-data\air-quality\settings.json` |
+| [MonitoringDisplay.AirQuality.dll](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.AirQuality.dll) | виджет качества воздуха трёх размеров с данными Open-Meteo, город берётся из настроек погоды. Он же пример для авторов, [исходники](AirQuality) |
+| [MonitoringDisplay.SharedCharge.dll](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.SharedCharge.dll) | заряд наушников и мыши из HeadsetSwitch 1.2.0+ и MouseKeep, [исходники](SharedCharge) |
 
 ## Как написать свой
 
@@ -33,6 +33,10 @@ dotnet build plugins/AirQuality -c Release
 
 Плагин — открытый класс с `IPanelPlugin` и конструктором без параметров. Все члены описаны в
 [PluginApi.cs](../src/MonitoringDisplay.Plugins/PluginApi.cs).
+
+`Start` получает `IPluginContext`: папку плагина для настроек и кэша (`DataFolder`), язык
+программы (`Language`), город из настроек погоды с координатами (`Place`) и запись в журнал
+(`Log`). Язык и город меняются на ходу, поэтому читайте их каждый раз заново.
 
 ### Виджет
 
@@ -71,3 +75,11 @@ dotnet build plugins/AirQuality -c Release
 `PluginGrid` описывает сцену в пикселях, число колонок и рядов и места по порядку. Соотношение
 сторон может быть любым. Если у программы такое уже есть (16:9, 9:16, 4:1, 1:4), сетка
 добавляется к её сеткам.
+
+```csharp
+// сцена 2520×1080, восемь колонок, два ряда: два больших места и малое, под ними четыре малых
+static readonly GridPlace Small = new(PlaceSize.Small, 2), Large = new(PlaceSize.Large, 3);
+
+public IReadOnlyList<PluginGrid> Grids =>
+    [new("wide", "2 больших, 5 малых", "21:9", 2520, 1080, 8, 2, [Large, Large, Small, Small, Small, Small, Small])];
+```

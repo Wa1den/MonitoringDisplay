@@ -62,9 +62,29 @@ of that is adjustable from 50 to 120 %.
 
 ## Plugins
 
-A plugin is a DLL that adds widgets, devices with a charge, or grids for other proportions. It
-goes into `%AppData%\MonitoringDisplay\plugins` and is switched on in the Plugins section.
-Available plugins, an example and a guide for authors are in the [plugins](plugins/README.en.md) folder.
+A plugin is a DLL that extends the panel. One plugin can add several things at once:
+
+* widgets in any of the three sizes, with data from the internet, another program or the panel
+  itself. They are placed in the layout like the built-in ones, conditional places included, and
+  have a colour of choice;
+* devices whose charge the header shows;
+* grids, also for proportions the program does not have, such as 21:9.
+
+To install a plugin, download the DLL, put it into `%AppData%\MonitoringDisplay\plugins` and
+switch it on in the Plugins section. The program does not need a restart. The code of a plugin
+runs only after it is switched on and has the program's rights, so switch on those you trust.
+
+An error in a plugin is shown beside it in the settings, and the panel goes on working. A layout
+with the widgets of a plugin that is off is kept.
+
+### Available plugins
+
+| Plugin | Adds | Download |
+| --- | --- | --- |
+| [Air quality](plugins/AirQuality) | a widget of three sizes: the European index, PM2.5, PM10, NO₂ and O₃ from Open-Meteo. The city comes from the weather settings. As a conditional widget it appears when the air is bad | [DLL](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.AirQuality.dll) |
+| [HeadsetSwitch and MouseKeep](plugins/SharedCharge) | charge of the headset and the mouse from these programs in the header. Requires HeadsetSwitch 1.2.0 or newer | [DLL](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.SharedCharge.dll) |
+
+[plugins/README.en.md](plugins/README.en.md) describes how to write your own.
 
 ## Settings
 
