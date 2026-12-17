@@ -6,12 +6,14 @@
 # языки по очереди: восемнадцать копий WebView2 разом заняли бы около 5 ГБ памяти.
 # Трек, обложка, игра, процессы и заряд в шапке выдуманные (--fake-media, --fake-game,
 # --fake-procs, --fake-batteries). Claude в раскладке нет: на снимке оказались бы имена своих сессий.
+# Часть снимков: -Only main переснимает пробу main, то есть settings.png и panel.png.
 # Перед запуском: dotnet build MonitoringDisplay.sln -c Release
 
 param(
     [int]$Seconds = 640,
     [string]$City = "Berlin",
-    [string[]]$Languages = @("ru", "en")
+    [string[]]$Languages = @("ru", "en"),
+    [string[]]$Only = @()
 )
 
 $root = Split-Path $PSScriptRoot
@@ -43,6 +45,8 @@ $runs = @(
     @{ Name = "six";    Aspect = "16:9"; Size = "1920x1080"; Grid = "3-3";   Main = (Places "cpu", "gpu", "mem", "net", "disks", "player")
        Args = @(); Take = @{ "panel.png" = "layout-3-3" } }
 )
+
+if ($Only) { $runs = @($runs | Where-Object { $_.Name -in $Only }) }
 
 foreach ($lang in $Languages) {
     $started = @()

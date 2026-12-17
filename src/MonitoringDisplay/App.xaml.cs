@@ -73,7 +73,7 @@ public partial class App : Application
             Text.Loc.Load(c.Language);
             PluginHost.Migrate(c);
             plugins.Scan();
-            plugins.Apply(c.Plugins);
+            plugins.Apply(c.Plugins, c.PluginOptions);
         });
         config.Language = Text.Loc.Language;
         config.PanelLanguage = Text.Loc.Known(config.PanelLanguage, "en");

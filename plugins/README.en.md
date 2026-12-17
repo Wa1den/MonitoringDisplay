@@ -91,6 +91,17 @@ sealed class Connected(Pad pad) : IPanelCondition
 public IReadOnlyList<IPanelCondition> Conditions => [new Connected(_pad)];
 ```
 
+### Settings
+
+A plugin with widgets or settings has a section of its own in the menu, under Widgets. It holds
+the colours of the widgets and the checkboxes from `Options`, which the program stores with its
+own settings. `IPluginContext.Option("id")` returns the state. It changes right after the click,
+so read it anew each time. Requires program version 0.17.0 or later.
+
+```csharp
+public IReadOnlyList<PluginOption> Options => [new("ping", "Show the ping", true)];
+```
+
 ### Grid
 
 `PluginGrid` describes the scene in pixels, the number of columns and rows, and the places in

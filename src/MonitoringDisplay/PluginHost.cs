@@ -144,8 +144,9 @@ public sealed class PluginHost : IDisposable
     }
 
     /// <summary>Starts the plugins named and stops the rest, then hands their widgets and grids to <see cref="Layouts"/>.</summary>
-    public void Apply(IReadOnlyCollection<string> enabled)
+    public void Apply(IReadOnlyCollection<string> enabled, IReadOnlyDictionary<string, bool> options)
     {
+        SetOptions(options);
         foreach (var e in _entries)
         {
             bool want = enabled.Contains(e.Id, StringComparer.OrdinalIgnoreCase);
@@ -183,7 +184,7 @@ public sealed class PluginHost : IDisposable
 
                 string data = Path.Combine(Config.Folder, "plugin-data", id);
                 Directory.CreateDirectory(data);
-                plugin.Start(new Context(this, id, data));
+                plugin.Start(new Context(this, plugin, id, data));
                 e.Plugins.Add(plugin);
                 Log.Write("плагины", $"запущен {id}, {e.Path}");
             }
@@ -199,8 +200,17 @@ public sealed class PluginHost : IDisposable
     public PluginPlace? Place { get => _place; set => _place = value; }
     volatile PluginPlace? _place;
 
-    sealed record Context(PluginHost Host, string Id, string DataFolder) : IPluginContext
+    /// <summary>Options that differ from their defaults, "plugin/option"; a copy, since plugins read it on their threads.</summary>
+    volatile IReadOnlyDictionary<string, bool> _options = new Dictionary<string, bool>();
+
+    /// <summary>Hands the edited options to the plugins.</summary>
+    public void SetOptions(IReadOnlyDictionary<string, bool> options) => _options = new Dictionary<string, bool>(options);
+
+    sealed record Context(PluginHost Host, IPanelPlugin Plugin, string Id, string DataFolder) : IPluginContext
     {
+        public bool Option(string id) =>
+            Host._options.TryGetValue(Id + "/" + id, out bool on) ? on : Plugin.Options.FirstOrDefault(o => o.Id == id)?.Default == true;
+
         public string Language => Text.Loc.Language;
         public PluginPlace? Place => Host.Place;
         public void Log(string text) => MonitoringDisplay.Log.Write("плагин " + Id, text);

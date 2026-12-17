@@ -88,6 +88,8 @@ runs only after it is switched on and has the program's rights, so switch on tho
 An error in a plugin is shown beside it in the settings, and the panel goes on working. A layout
 with the widgets of a plugin that is off is kept.
 
+The colours of the widgets and the settings of a plugin are in its section, under Widgets.
+
 ### Available plugins
 
 | Plugin | Adds | Download |
@@ -103,7 +105,7 @@ with the widgets of a plugin that is off is kept.
 ![Settings window](docs/settings-en.png)
 
 The right side of the settings window holds a live copy of the panel: click a card and choose
-what goes in it. The numbers on the cards match the place numbers in the Layout section. The
+what goes in it. The numbers on the cards match the place numbers in the Widgets section. The
 panel takes the whole selected screen or sits in a window on top of other windows.
 
 ## Data sources

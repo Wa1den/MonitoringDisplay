@@ -112,7 +112,7 @@ public sealed partial class MainWindow
             if (_screen != layout.Id) _selected = -1;
             _screen = layout.Id;
             SyncPreview();
-            _nav.SelectedIndex = WidgetSection;
+            SelectSection(WidgetSection);
         });
         edit.Margin = new Thickness(8, 0, 0, 0);
         edit.VerticalAlignment = VerticalAlignment.Center;

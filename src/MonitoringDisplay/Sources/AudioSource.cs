@@ -192,7 +192,7 @@ public sealed class AudioSource : IDisposable
                 }
 
                 float sample = (float)(sum / channels);
-                if (Math.Abs(sample) > 1e-4f) loud = true;
+                if (Math.Abs(sample) > 1e-5f) loud = true;   // при 2 % в микшере тихие места музыки ниже 1e-4
                 _ring[_ringAt] = sample;
                 _ringAt = (_ringAt + 1) % _ring.Length;
             }

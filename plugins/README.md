@@ -90,6 +90,17 @@ sealed class Connected(Pad pad) : IPanelCondition
 public IReadOnlyList<IPanelCondition> Conditions => [new Connected(_pad)];
 ```
 
+### Настройки
+
+У плагина с виджетами или настройками есть свой раздел в меню, под «Виджетами». Там выбирается
+цвет виджетов и стоят галки из `Options`, программа хранит их вместе со своими настройками.
+Состояние отдаёт `IPluginContext.Option("id")`, оно меняется сразу после щелчка, поэтому читайте
+его каждый раз заново. Нужна программа 0.17.0 или новее.
+
+```csharp
+public IReadOnlyList<PluginOption> Options => [new("ping", "Показывать задержку", true)];
+```
+
 ### Сетка
 
 `PluginGrid` описывает сцену в пикселях, число колонок и рядов и места по порядку. Соотношение
