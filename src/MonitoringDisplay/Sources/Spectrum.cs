@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace MonitoringDisplay.Sources;
 
@@ -7,6 +9,11 @@ namespace MonitoringDisplay.Sources;
 /// The transform and the scale are CaseLight's (plugins/Equalizer/Spectrum.cs): a full-scale
 /// sine reads 0 dB in its band, and a tilt of 3 dB per octave around 1 kHz evens out music,
 /// which carries far less energy at the top than at the bottom.
+///
+/// The scale follows the loudness of the last seconds. Loopback gives the sound after the volume
+/// of each program, and music turned down to 2 % in the Windows mixer lies 34 dB lower, below a
+/// fixed scale. The reference is a percentile and not the maximum, so a short loud notification
+/// does not press the bars down after it.
 ///
 /// A level rises at once and falls over <see cref="FallSeconds"/>, so the bars do not flicker.
 /// </summary>
@@ -17,6 +24,15 @@ public sealed class Spectrum
     const double RangeDb = 50;
     const double FallSeconds = 0.45;
 
+    /// <summary>Where the loudest band of usual loudness stands on the scale.</summary>
+    const double Usual = 0.85;
+
+    /// <summary>Seconds of sound the loudness is taken from, and the share of them that may be louder.</summary>
+    const double LoudnessSeconds = 6, LouderShare = 0.25;
+
+    /// <summary>The gain stays within these, so that faint noise is not drawn as music.</summary>
+    const double MinGainDb = -12, MaxGainDb = 60;
+
     /// <summary>A block quieter than this long ago counts as silence and the bars go down.</summary>
     const int StaleSoundMs = 200;
 
@@ -26,6 +42,8 @@ public sealed class Spectrum
     readonly double[] _im = new double[N];
     readonly double[] _hann = new double[N];
     readonly double[] _target;
+    readonly Queue<(double Db, double Seconds)> _loudness = new();
+    double _loudnessSeconds;
     long _lastTicks;
 
     /// <summary>The levels to show, one per band.</summary>
@@ -46,7 +64,7 @@ public sealed class Spectrum
         double dt = _lastTicks == 0 ? 0 : Math.Clamp((now - _lastTicks) / 1000.0, 0, 0.2);
         _lastTicks = now;
 
-        if (now - source.LastSoundTicks < StaleSoundMs) Measure(source);
+        if (now - source.LastSoundTicks < StaleSoundMs) Measure(source, dt);
         else Array.Clear(_target);
 
         bool any = false;
@@ -58,7 +76,7 @@ public sealed class Spectrum
         return any;
     }
 
-    void Measure(AudioSource source)
+    void Measure(AudioSource source, double dt)
     {
         source.Latest(_samples);
         for (int i = 0; i < N; i++)
@@ -88,8 +106,23 @@ public sealed class Spectrum
 
             double centre = Math.Sqrt(lo * hi);
             double db = 20 * Math.Log10(Math.Max(1e-12, peak / fullScale)) + TiltPerOctave * Math.Log2(centre / 1000);
-            _target[b] = Math.Clamp((db + RangeDb) / RangeDb, 0, 1);
+            _target[b] = db;
         }
+
+        double gain = Gain(_target.Max(), dt);
+        for (int b = 0; b < bands; b++) _target[b] = Math.Clamp((_target[b] + gain + RangeDb) / RangeDb, 0, 1);
+    }
+
+    /// <summary>Remembers the loudest band of this frame and returns the gain for the loudness of the last seconds.</summary>
+    double Gain(double loudest, double dt)
+    {
+        _loudness.Enqueue((loudest, dt));
+        _loudnessSeconds += dt;
+        while (_loudnessSeconds > LoudnessSeconds && _loudness.Count > 1) _loudnessSeconds -= _loudness.Dequeue().Seconds;
+
+        var sorted = _loudness.Select(x => x.Db).Order().ToArray();
+        double usual = sorted[(int)((sorted.Length - 1) * (1 - LouderShare))];
+        return Math.Clamp((Usual - 1) * RangeDb - usual, MinGainDb, MaxGainDb);
     }
 
     /// <summary>In-place radix-2 transform; the length is a power of two.</summary>
