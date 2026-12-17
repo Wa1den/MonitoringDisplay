@@ -11,7 +11,8 @@ public static class PluginApi
 }
 
 /// <summary>
-/// A plugin: widgets, devices whose charge the header shows, and grids, in any combination.
+/// A plugin: widgets, devices whose charge the header shows, grids and conditions that switch
+/// layouts, in any combination.
 ///
 /// The program finds every public non-abstract class implementing this in a DLL of the plugins
 /// folder, creates it with a parameterless constructor and calls <see cref="Start"/>. Nothing of
@@ -45,6 +46,12 @@ public interface IPanelPlugin : IDisposable
 
     /// <summary>Grids the plugin adds. Read when the plugin starts and when the language changes.</summary>
     IReadOnlyList<PluginGrid> Grids => [];
+
+    /// <summary>
+    /// Conditions the user can give a layout, beside the program's own. Read when the plugin
+    /// starts and when the language changes. The program has them since 0.17.
+    /// </summary>
+    IReadOnlyList<IPanelCondition> Conditions => [];
 
     /// <summary>Begins the work. Returns at once; an exception is caught and shown beside the plugin.</summary>
     void Start(IPluginContext context);
@@ -150,6 +157,28 @@ public interface IPanelWidget
 
     /// <summary>Keys of numeric values the program records every second for charts.</summary>
     IReadOnlyList<string> History => [];
+}
+
+/// <summary>
+/// A condition that brings up a layout of the panel. The user adds it to a layout in the Layouts
+/// section.
+/// </summary>
+public interface IPanelCondition
+{
+    /// <summary>Latin letters, digits and dashes; unique within the plugin and the same between versions: layouts are stored with it.</summary>
+    string Id { get; }
+
+    /// <summary>The condition in words in the program's language, in lower case: "a gamepad is connected". It is joined with others by «or» and «and».</summary>
+    string Title { get; }
+
+    /// <summary>What exactly is checked, for the tooltip; null for none.</summary>
+    string? Note => null;
+
+    /// <summary>
+    /// Whether the condition holds now; read once a second. The panel switches at once, so a
+    /// value that wavers around a threshold needs a margin or a delay in the plugin.
+    /// </summary>
+    bool Holds { get; }
 }
 
 /// <summary>What a device is, for its icon in the header.</summary>

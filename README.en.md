@@ -42,8 +42,18 @@ Each widget has its own settings section: colour, chart, scale, thresholds, valu
 
 ## Layout
 
-There are two screens, main and game: when a game starts, the panel switches to the game one.
-Each gets its own grid of extra large, large and small places.
+There can be any number of layouts, and they switch by conditions:
+
+* a game is running;
+* days of the week and time, such as weekdays from 9 to 18;
+* a program is running, or its window is active;
+* a condition from a plugin.
+
+A layout can have several conditions, with any one of them enough or all of them needed. When
+several layouts fit, the topmost in the list is shown; drag them to change the order. When none
+fits, the panel shows the main one. The list starts with two layouts, game and main.
+
+Each layout gets its own grid of extra large, large and small places.
 
 ![Panel during a game](docs/panel-game-en.png)
 
@@ -68,7 +78,8 @@ A plugin is a DLL that extends the panel. One plugin can add several things at o
   itself. They are placed in the layout like the built-in ones, conditional places included, and
   have a colour of choice;
 * devices whose charge the header shows;
-* grids, also for proportions the program does not have, such as 21:9.
+* grids, also for proportions the program does not have, such as 21:9;
+* conditions that switch the layouts.
 
 To install a plugin, download the DLL, put it into `%AppData%\MonitoringDisplay\plugins` and
 switch it on in the Plugins section. The program does not need a restart. The code of a plugin

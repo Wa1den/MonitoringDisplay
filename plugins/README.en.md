@@ -2,7 +2,8 @@
 
 *[Русский](README.md)*
 
-A plugin is a DLL that adds widgets, devices with a charge and grids to the panel.
+A plugin is a DLL that adds widgets, devices with a charge, grids and conditions for
+switching layouts to the panel.
 
 ## Installing
 
@@ -71,6 +72,24 @@ With `Condition` and `Active` set, the widget can be assigned as a conditional o
 
 `IChargeDevice` gives the name, the kind for the icon and the charge; `Charge` is `null` while
 there is no data. The device appears in the Batteries section, where it can be hidden.
+
+### Layout condition
+
+`IPanelCondition` gives a title in lower case and `Holds`: whether the condition holds now. The
+program reads it once a second, and it appears in the «Add a condition» menu of the Layouts
+section. The panel switches at once, so a value that wavers around a threshold needs a margin or
+a delay in the plugin itself. Conditions work in the program since version 0.17.
+
+```csharp
+sealed class Connected(Pad pad) : IPanelCondition
+{
+    public string Id => "connected";
+    public string Title => "a gamepad is connected";
+    public bool Holds => pad.Connected;
+}
+
+public IReadOnlyList<IPanelCondition> Conditions => [new Connected(_pad)];
+```
 
 ### Grid
 

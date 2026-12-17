@@ -44,6 +44,10 @@ public sealed class Host : IDisposable
     static readonly TimeSpan AbsentAfter = TimeSpan.FromSeconds(10);
     readonly ClaudeSource _claude;
     readonly ProcessSource _procs;
+    readonly LayoutRules _rules;
+
+    /// <summary>The id of the layout on the panel now, chosen by the conditions.</summary>
+    public string ActiveLayout { get; private set; } = Layouts.Main;
     readonly AudioSource _audio = new();
     readonly Spectrum _spectrum = new(EqBands);
     readonly DispatcherTimer _eqTimer = new() { Interval = TimeSpan.FromMilliseconds(1000.0 / EqFps) };
@@ -242,7 +246,7 @@ public sealed class Host : IDisposable
 
     // ---- холст ----
 
-    /// <summary>The screen the canvas shows: one of <see cref="Layouts.Screens"/>.</summary>
+    /// <summary>The id of the layout the canvas shows.</summary>
     public string PreviewScreen { get; private set; } = Layouts.Main;
     public int PreviewSelected { get; private set; } = -1;
 
@@ -427,6 +431,7 @@ public sealed class Host : IDisposable
                                     () => _config.ClaudeKeepMinutes, () => _config.ClaudeClearedAt);
         _procs = new ProcessSource(() => _config.ProcsGroupWebView, options.FakeProcs);
         PanelView.Icons = _procs.Icon;
+        _rules = new LayoutRules(_procs.Running, plugins.Holds);
         _window = new PanelWindow(config, options.Sandbox, options.PanelDir, options.Sandbox ? options.PanelSize : null, () => Aspect.Ratio);
         _window.Placed += () => PanelResized?.Invoke();
         _window.Moved += (x, y) => PanelMoved?.Invoke(x, y);
@@ -638,7 +643,15 @@ public sealed class Host : IDisposable
     void Resend()
     {
         if (_last == null) return;
+        _last["scene"] = PickLayout();   // правка условий видна сразу, а не со следующей секунды
         foreach (var v in _views) Send(v, _last, null);
+    }
+
+    string PickLayout()
+    {
+        string id = _rules.Pick(_config, GameName != null);
+        if (id != ActiveLayout) Log.Write("раскладка", Layouts.VariantTitle(_config, id));
+        return ActiveLayout = id;
     }
 
     /// <summary>
@@ -652,7 +665,7 @@ public sealed class Host : IDisposable
         var msg = new Dictionary<string, object?>
         {
             ["s"] = s,
-            ["L"] = Layouts.Screens.ToDictionary(sc => sc, sc => Layouts.Slots(_config, aspect, sc).Select(x => new { m = x.Main, t = x.Triggers }).ToArray()),
+            ["L"] = _config.PanelVariants.Select(l => l.Id).ToDictionary(sc => sc, sc => Layouts.Slots(_config, aspect, sc).Select(x => new { m = x.Main, t = x.Triggers }).ToArray()),
             ["G"] = new
             {
                 zoom = Math.Clamp(_config.PanelZoom, 50, 120),
@@ -662,7 +675,7 @@ public sealed class Host : IDisposable
                     date = _config.HeaderDate, wx = _config.HeaderWeather, text = _config.HeaderWeatherText,
                     bats = _config.HeaderCharge, clock = _config.HeaderClock, height = Layouts.HeaderHeight(_config, aspect.Header)
                 },
-                screens = Layouts.Screens.ToDictionary(sc => sc, sc => Layouts.PageGrid(aspect, Layouts.GridFor(_config, aspect, sc))),
+                screens = _config.PanelVariants.Select(l => l.Id).ToDictionary(sc => sc, sc => Layouts.PageGrid(aspect, Layouts.GridFor(_config, aspect, sc))),
             },
             ["W"] = WidgetOptions.ForPage(_config),
         };
@@ -846,7 +859,7 @@ public sealed class Host : IDisposable
         }
         _lastGame = game?.Name;
         GameName = game?.Name;
-        s["scene"] = game != null && _config.GameScreen ? "game" : "idle";
+        s["scene"] = PickLayout();
 
         var add = new Dictionary<string, double?>();
         foreach (var gone in _history.Keys.Where(k => !Charted.Contains(k) && !pluginSeries.ContainsKey(k)).ToList()) _history.Remove(gone);
