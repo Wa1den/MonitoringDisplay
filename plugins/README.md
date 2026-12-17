@@ -21,6 +21,7 @@
 | --- | --- |
 | [MonitoringDisplay.AirQuality.dll](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.AirQuality.dll) | виджет качества воздуха трёх размеров с данными Open-Meteo, город берётся из настроек погоды. Он же пример для авторов, [исходники](AirQuality) |
 | [MonitoringDisplay.SharedCharge.dll](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.SharedCharge.dll) | заряд наушников и мыши из HeadsetSwitch 1.2.0+ и MouseKeep, [исходники](SharedCharge) |
+| [MonitoringDisplay.Ultimate2C.dll](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.Ultimate2C.dll) | заряд геймпада 8BitDo Ultimate 2C Wireless через донгл 2.4 ГГц, [исходники](Ultimate2C). Нужны изменённые прошивки [донгла](https://github.com/GalaxyXYZ888/8bitdo-ultimate-2c-battery) и [геймпада](https://github.com/jgus-org/8bitdo-2c-re-flake/pull/12), с заводскими заряд не читается |
 
 ## Как написать свой
 

@@ -83,6 +83,7 @@ with the widgets of a plugin that is off is kept.
 | --- | --- | --- |
 | [Air quality](plugins/AirQuality) | a widget of three sizes: the European index, PM2.5, PM10, NO₂ and O₃ from Open-Meteo. The city comes from the weather settings. As a conditional widget it appears when the air is bad | [DLL](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.AirQuality.dll) |
 | [HeadsetSwitch and MouseKeep](plugins/SharedCharge) | charge of the headset and the mouse from these programs in the header. Requires HeadsetSwitch 1.2.0 or newer | [DLL](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.SharedCharge.dll) |
+| [8BitDo Ultimate 2C](plugins/Ultimate2C) | charge of the Ultimate 2C Wireless gamepad in the header when it is connected through the 2.4 GHz dongle. Requires patched firmware in the [dongle](https://github.com/GalaxyXYZ888/8bitdo-ultimate-2c-battery) and the [gamepad](https://github.com/jgus-org/8bitdo-2c-re-flake/pull/12), the stock one does not report the charge | [DLL](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.Ultimate2C.dll) |
 
 [plugins/README.en.md](plugins/README.en.md) describes how to write your own.
 
@@ -106,7 +107,8 @@ panel takes the whole selected screen or sits in a window on top of other window
 * Claude Code: sessions and their status, limits come from an add-on described
   [below](#claude-limits);
 * charge: Bluetooth devices and gamepads come from Windows. Headphones and mouse from
-  my own programs HeadsetSwitch and MouseKeep are added by a [plugin](plugins/SharedCharge);
+  my own programs HeadsetSwitch and MouseKeep are added by a [plugin](plugins/SharedCharge), the
+  8BitDo Ultimate 2C gamepad on its dongle by [another](plugins/Ultimate2C);
 * Open-Meteo: weather.
 
 ## Claude limits

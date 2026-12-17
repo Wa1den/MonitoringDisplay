@@ -21,6 +21,7 @@ switch on only those you trust.
 | --- | --- |
 | [MonitoringDisplay.AirQuality.dll](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.AirQuality.dll) | an air quality widget of three sizes with Open-Meteo data, the city comes from the weather settings. Also the example for authors, [source](AirQuality) |
 | [MonitoringDisplay.SharedCharge.dll](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.SharedCharge.dll) | charge of the headset and the mouse from HeadsetSwitch 1.2.0+ and MouseKeep, [source](SharedCharge) |
+| [MonitoringDisplay.Ultimate2C.dll](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.Ultimate2C.dll) | charge of the 8BitDo Ultimate 2C Wireless gamepad through its 2.4 GHz dongle, [source](Ultimate2C). Requires patched firmware in the [dongle](https://github.com/GalaxyXYZ888/8bitdo-ultimate-2c-battery) and the [gamepad](https://github.com/jgus-org/8bitdo-2c-re-flake/pull/12), the stock one does not report the charge |
 
 ## Writing your own
 
