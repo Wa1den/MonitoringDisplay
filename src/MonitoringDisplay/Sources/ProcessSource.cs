@@ -136,6 +136,9 @@ public sealed class ProcessSource
         ByMemory = _memOrder.Select(App).ToList();
     }
 
+    /// <summary>File names of the running programs in lower case, for the conditions of the layouts; null when Windows did not answer.</summary>
+    public HashSet<string>? Running() => Read()?.Select(p => p.Image.ToLowerInvariant()).ToHashSet();
+
     static bool IsWebView(Proc p) => p.Image.Equals("msedgewebview2.exe", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>

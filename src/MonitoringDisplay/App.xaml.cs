@@ -16,8 +16,8 @@ namespace MonitoringDisplay;
 /// disk; <c>--fake-game</c> feeds made-up game data to check the game layout; <c>--fake-batteries</c> puts made-up
 /// charge levels in the header; <c>--fake-media</c> plays a made-up track with its own cover and
 /// spectrum; <c>--page &lt;n&gt;</c>
-/// opens the settings window on that section; <c>--place &lt;screen&gt;:&lt;n&gt;</c> opens the layout page
-/// on that screen with that place selected; <c>--kill-browser &lt;s&gt;</c> kills the WebView2 browser
+/// opens the settings window on that section; <c>--place &lt;layout&gt;:&lt;n&gt;</c> opens the layout and
+/// widget pages on that layout, main, game or an id from config.json, with that place selected; <c>--kill-browser &lt;s&gt;</c> kills the WebView2 browser
 /// process after that many seconds, to check that the page comes back; <c>--panel-size &lt;w&gt;x&lt;h&gt;</c>
 /// gives a sandbox panel that size in pixels, to see the other forms of the grid without such a screen;
 /// <c>--after-update &lt;pid&gt;</c> marks the copy an update started, which reports in to that process

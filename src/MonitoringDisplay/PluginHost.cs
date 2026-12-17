@@ -77,7 +77,14 @@ public sealed class PluginHost : IDisposable
     /// <summary>A device of a running plugin with its id in the settings, "plugin/device".</summary>
     public sealed record Device(string Id, string Name, string Kind, Charge? Charge);
 
+    /// <summary>A condition of a running plugin with its id in the settings, "plugin/condition".</summary>
+    sealed record Condition(string Id, Entry Entry, IPanelCondition Source);
+
     readonly List<Entry> _entries = new();
+    List<Condition> _conditions = new();
+
+    /// <summary>Whether a plugin's condition holds now; false while the plugin is off or fails.</summary>
+    public bool Holds(string id) => _conditions.Find(c => c.Id == id) is { } c && Safe(c.Entry, () => c.Source.Holds, false);
 
     public IReadOnlyList<Entry> Entries => _entries;
 
@@ -231,6 +238,8 @@ public sealed class PluginHost : IDisposable
         var widgets = new List<Widget>();
         var infos = new List<WidgetInfo>();
         var grids = new List<(string, PluginGrid)>();
+        var conditions = new List<Condition>();
+        var conditionInfos = new List<ConditionInfo>();
         foreach (var e in _entries)
         foreach (var p in e.Plugins)
         {
@@ -255,9 +264,20 @@ public sealed class PluginHost : IDisposable
                     grids.Add((p.Id + "/" + g.Id, g));
                     return true;
                 }, false);
+            foreach (var c in Safe(e, () => p.Conditions.ToList(), []))
+                Safe(e, () =>
+                {
+                    if (!Name.IsMatch(c.Id)) throw new InvalidOperationException(T("plugins.error.id", c.Id));
+                    string id = p.Id + "/" + c.Id;
+                    if (conditions.Any(x => x.Id == id)) throw new InvalidOperationException(T("plugins.error.twice", id));
+                    conditionInfos.Add(new ConditionInfo(id, c.Title is { Length: > 0 } title ? title : c.Id, c.Note));
+                    conditions.Add(new Condition(id, e, c));
+                    return true;
+                }, false);
         }
         Widgets = widgets;
-        Layouts.SetPlugins(infos, grids);
+        _conditions = conditions;
+        Layouts.SetPlugins(infos, grids, conditionInfos);
     }
 
     public static SlotKind Kind(PlaceSize size) => size switch { PlaceSize.ExtraLarge => SlotKind.Full, PlaceSize.Large => SlotKind.Wide, _ => SlotKind.Small };
