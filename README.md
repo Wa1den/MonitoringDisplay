@@ -82,6 +82,7 @@
 | --- | --- | --- |
 | [Качество воздуха](plugins/AirQuality) | виджет трёх размеров: европейский индекс, PM2.5, PM10, NO₂ и O₃ по данным Open-Meteo. Город берётся из настроек погоды. По условию появляется, когда воздух грязный | [DLL](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.AirQuality.dll) |
 | [HeadsetSwitch и MouseKeep](plugins/SharedCharge) | заряд наушников и мыши из этих программ в шапке. Нужна HeadsetSwitch 1.2.0 или новее | [DLL](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.SharedCharge.dll) |
+| [8BitDo Ultimate 2C](plugins/Ultimate2C) | заряд геймпада Ultimate 2C Wireless в шапке при связи через донгл 2.4 ГГц. Нужны изменённые прошивки [донгла](https://github.com/GalaxyXYZ888/8bitdo-ultimate-2c-battery) и [геймпада](https://github.com/jgus-org/8bitdo-2c-re-flake/pull/12), с заводскими заряд не читается | [DLL](https://github.com/Wa1den/MonitoringDisplay/raw/master/plugins/MonitoringDisplay.Ultimate2C.dll) |
 
 Как написать свой, описано в [plugins/README.md](plugins/README.md).
 
@@ -103,7 +104,8 @@
 * Windows: сеть, диски, трек из системных медиасессий с обложкой, звук для эквалайзера плеера;
 * Claude Code: сессии и их статус, лимиты передаёт аддон, о нём [ниже](#лимиты-claude);
 * заряд: Bluetooth-устройства и геймпады — из Windows. Наушники и мышь из моих программ
-  HeadsetSwitch и MouseKeep добавляет [плагин](plugins/SharedCharge);
+  HeadsetSwitch и MouseKeep добавляет [плагин](plugins/SharedCharge), геймпад 8BitDo
+  Ultimate 2C через донгл — [другой](plugins/Ultimate2C);
 * Open-Meteo: погода.
 
 ## Лимиты Claude
