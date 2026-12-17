@@ -46,6 +46,9 @@ public interface IPanelPlugin : IDisposable
     /// <summary>Grids the plugin adds. Read when the plugin starts and when the language changes.</summary>
     IReadOnlyList<PluginGrid> Grids => [];
 
+    /// <summary>Checkboxes the settings window shows in the card of the plugin. Their state is <see cref="IPluginContext.Option"/>.</summary>
+    IReadOnlyList<PluginOption> Options => [];
+
     /// <summary>Begins the work. Returns at once; an exception is caught and shown beside the plugin.</summary>
     void Start(IPluginContext context);
 }
@@ -68,9 +71,23 @@ public interface IPluginContext
     /// </summary>
     PluginPlace? Place { get; }
 
+    /// <summary>
+    /// Whether an option of <see cref="IPanelPlugin.Options"/> is on. Follows the checkbox at
+    /// once, before Apply. May be read from any thread. Since program version 0.17.0.
+    /// </summary>
+    bool Option(string id);
+
     /// <summary>Writes a line to the program's journal. May be called from any thread.</summary>
     void Log(string text);
 }
+
+/// <summary>A setting of a plugin, a checkbox.</summary>
+/// <param name="Id">Latin letters, digits and dashes; unique within the plugin. The state is stored under it.</param>
+/// <param name="Title">Caption of the checkbox, in the program's language.</param>
+/// <param name="Default">The state until the user changes it.</param>
+/// <param name="Help">What it does, for the tooltip; null for no tooltip.</param>
+/// <param name="Needs">Id of the option without which this one does nothing: its checkbox is greyed out then.</param>
+public sealed record PluginOption(string Id, string Title, bool Default, string? Help = null, string? Needs = null);
 
 /// <summary>A place on the map.</summary>
 /// <param name="Name">Name of the city as the settings show it.</param>

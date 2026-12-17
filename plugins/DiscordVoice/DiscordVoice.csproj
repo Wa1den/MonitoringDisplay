@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>MonitoringDisplay.DiscordVoice</AssemblyName>
+    <RootNamespace>MonitoringDisplay.DiscordVoice</RootNamespace>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <DebugType>none</DebugType>
+    <Version>1.0.0</Version>
+    <Authors>Wa1den</Authors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- ProtectedData: токен хранится зашифрованным. Библиотека уже загружена программой на WPF -->
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+    <!-- контракт плагин получает от программы, своя копия рядом не нужна -->
+    <ProjectReference Include="..\..\src\MonitoringDisplay.Plugins\MonitoringDisplay.Plugins.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+</Project>

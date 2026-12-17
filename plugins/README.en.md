@@ -72,6 +72,16 @@ With `Condition` and `Active` set, the widget can be assigned as a conditional o
 `IChargeDevice` gives the name, the kind for the icon and the charge; `Charge` is `null` while
 there is no data. The device appears in the Batteries section, where it can be hidden.
 
+### Settings
+
+`Options` are checkboxes the program shows in the card of the plugin and stores with its own
+settings. `IPluginContext.Option("id")` returns the state. It changes right after the click, so
+read it anew each time. Requires program version 0.17.0 or later.
+
+```csharp
+public IReadOnlyList<PluginOption> Options => [new("ping", "Show the ping", true)];
+```
+
 ### Grid
 
 `PluginGrid` describes the scene in pixels, the number of columns and rows, and the places in

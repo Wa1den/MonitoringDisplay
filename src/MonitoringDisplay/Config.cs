@@ -99,6 +99,9 @@ public sealed class Config
     /// <summary>Plugins switched on, by the name of their DLL or folder (<see cref="PluginHost"/>).</summary>
     public List<string> Plugins { get; set; } = new();
 
+    /// <summary>Options of plugins changed from their defaults, "plugin/option".</summary>
+    public Dictionary<string, bool> PluginOptions { get; set; } = new();
+
     /// <summary>The charge of HeadsetSwitch and MouseKeep in files before 0.16.0; read once by <see cref="PluginHost.Migrate"/>, never written.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? BatteryHeadset { get; set; }
@@ -247,6 +250,7 @@ public sealed class Config
             {
                 var config = JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath)) ?? new Config();
                 config.Plugins ??= new();
+                config.PluginOptions ??= new();
                 config.HiddenBatteries ??= new();
                 plugins?.Invoke(config);
                 Layouts.Normalize(config, config.PanelLayout);

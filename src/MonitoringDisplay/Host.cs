@@ -184,7 +184,7 @@ public sealed class Host : IDisposable
     /// <summary>The set of running plugins or the language changed: every copy of the page gets their cards anew.</summary>
     public void PluginsChanged()
     {
-        Plugins.Apply(_config.Plugins);
+        Plugins.Apply(_config.Plugins, _config.PluginOptions);
         PluginDevices = Plugins.Devices();
         foreach (var v in _views) if (v.Ready && v.IsVisible) v.Post(JsonSerializer.Serialize(new { X = Plugins.ForPage() }));
         _window.Place();

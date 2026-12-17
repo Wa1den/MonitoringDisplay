@@ -12,6 +12,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shell;
 using System.Windows.Threading;
 
+using MonitoringDisplay.Plugins;
 using MonitoringDisplay.Text;
 using static MonitoringDisplay.Text.Loc;
 using Directory = System.IO.Directory;
@@ -1729,9 +1730,28 @@ public sealed partial class MainWindow : Window
             Adds("plugins.grids", Layouts.Aspects.Where(a => a.Grids.Any(g => Own(g.Id))).Select(a => a.Id + " (" + string.Join("; ", a.Grids.Where(g => Own(g.Id)).Select(g => g.Title)) + ")"));
             foreach (var w in widgets)
                 items.Add(ColorPicker(w.Id, label: widgets.Count > 1 ? T("plugins.color", w.Title) : null));
+            foreach (var p in e.Plugins) items.AddRange(PluginHost.Safe(e, () => PluginOptions(p), []));
         }
         items.Add(error);
         return Card(items.ToArray());
+    }
+
+    /// <summary>The checkboxes of a plugin. One that needs another, switched off now, is greyed out.</summary>
+    List<UIElement> PluginOptions(IPanelPlugin plugin)
+    {
+        string prefix = plugin.Id + "/";
+        var options = plugin.Options;
+        bool On(PluginOption o) => _settings.PluginOptions.TryGetValue(prefix + o.Id, out bool on) ? on : o.Default;
+        return options.Select(o => Ui.Check(o.Title, On(o), v =>
+        {
+            if (_rebuildingUi) return;
+            // умолчание не хранится: вернувшаяся галка не считается правкой
+            if (v == o.Default) _settings.PluginOptions.Remove(prefix + o.Id);
+            else _settings.PluginOptions[prefix + o.Id] = v;
+            _host.Plugins.SetOptions(_settings.PluginOptions);
+            Touch();
+            if (options.Any(x => x.Needs == o.Id)) ShowPage(_page);
+        }, o.Help, options.FirstOrDefault(x => x.Id == o.Needs) is not { } needed || On(needed))).ToList();
     }
 
     /// <summary>Starts and stops plugins by the settings; the layouts, the panel's form and this page follow.</summary>
@@ -1911,6 +1931,7 @@ public sealed partial class MainWindow : Window
         bool panelLanguageChanged = _settings.PanelLanguage != _saved.PanelLanguage;
         bool pluginsChanged = !_settings.Plugins.SequenceEqual(_saved.Plugins);
         _settings.CopyFrom(_saved);
+        _host.Plugins.SetOptions(_settings.PluginOptions);
         ApplyBackdrop();
 
         if (panelLanguageChanged || languageChanged) _host.PanelLanguageChanged();
