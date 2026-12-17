@@ -105,7 +105,7 @@ The colours of the widgets and the settings of a plugin are in its section, unde
 ![Settings window](docs/settings-en.png)
 
 The right side of the settings window holds a live copy of the panel: click a card and choose
-what goes in it. The numbers on the cards match the place numbers in the Layout section. The
+what goes in it. The numbers on the cards match the place numbers in the Widgets section. The
 panel takes the whole selected screen or sits in a window on top of other windows.
 
 ## Data sources
