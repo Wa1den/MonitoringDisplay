@@ -51,14 +51,18 @@ public sealed class Config
     /// <summary>Size of everything on the panel, percent; 100 fits the reference scene of the aspect into the panel.</summary>
     public double PanelZoom { get; set; } = 100;
 
-    /// <summary>The grid chosen for each aspect and screen, as "16:9|main" → "2-3"; a missing entry is the aspect's default.</summary>
+    /// <summary>The grid chosen for each aspect and layout, as "16:9|main" → "2-3", where main is the id of the layout; a missing entry is the aspect's default.</summary>
     public Dictionary<string, string> PanelGrids { get; set; } = new();
 
     /// <summary>Widgets in the places of each grid, as "16:9|main|2-3" → places; a missing entry is the default layout.</summary>
     public Dictionary<string, List<SlotConfig>> PanelLayouts { get; set; } = new();
 
-    /// <summary>While a game runs, the panel shows the game screen; off, the main screen stays.</summary>
-    public bool GameScreen { get; set; } = true;
+    /// <summary>The layouts with their conditions in order of priority; the main one, without conditions, is always the last.</summary>
+    public List<LayoutConfig> PanelVariants { get; set; } = LayoutConfig.Defaults();
+
+    /// <summary>Whether a game brought up the game screen in files before 0.17; read once into <see cref="PanelVariants"/>, never written.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? GameScreen { get; set; }
 
     /// <summary>The windowed panel over other windows.</summary>
     public bool PanelTopmost { get; set; }

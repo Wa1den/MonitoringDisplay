@@ -41,6 +41,12 @@ sealed class Call(string application, string folder, Action<string> log) : IDisp
     /// </summary>
     static readonly TimeSpan Hold = TimeSpan.FromSeconds(1.1);
 
+    /// <summary>
+    /// How long the call still counts after leaving, for what it switches on the panel: a
+    /// reconnection or a move to another channel does not switch the layout back and forth.
+    /// </summary>
+    static readonly TimeSpan Leaving = TimeSpan.FromSeconds(2);
+
     static readonly TimeSpan Retry = TimeSpan.FromSeconds(5);
     static readonly string[] ChannelEvents = ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP"];
 
@@ -59,11 +65,17 @@ sealed class Call(string application, string folder, Action<string> log) : IDisp
     readonly List<double> _pings = new();
     CallState _state = CallState.Off;
     string? _channelId, _channel;
-    DateTime _since;
+    DateTime _since, _left = DateTime.MinValue;
     double? _ping;
     string _logged = "";
 
     public void Start() => _ = Task.Run(LoopAsync);
+
+    /// <summary>Whether the user is in a call, or left it within <see cref="Leaving"/>.</summary>
+    public bool On
+    {
+        get { lock (_lock) return _state == CallState.InCall || DateTime.UtcNow - _left < Leaving; }
+    }
 
     public CallView View()
     {
@@ -145,6 +157,7 @@ sealed class Call(string application, string folder, Action<string> log) : IDisp
             _channelId = id;
             _channel = channel.Text("name");
             _members.Clear();
+            if (id == null && _state == CallState.InCall) _left = DateTime.UtcNow;
             _state = id == null ? CallState.Idle : CallState.InCall;
             _since = DateTime.UtcNow;
             if (old == null || id == null)
@@ -227,6 +240,7 @@ sealed class Call(string application, string folder, Action<string> log) : IDisp
     {
         lock (_lock)
         {
+            if (_state == CallState.InCall) _left = DateTime.UtcNow;
             _state = state;
             _channelId = _channel = null;
             _ping = null;

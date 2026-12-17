@@ -25,7 +25,7 @@ $game = Places "fps", "cpu", "gpu", "mem"
 # какие файлы из папки пробы забрать и под какими именами
 $runs = @(
     @{ Name = "main";   Aspect = "16:9"; Size = "1920x1080"; Grid = "2-3";   Main = (Places "cpu", "gpu", "mem", "disks", "net")
-       Args = @("--page", "1", "--place", "main:0"); Take = @{ "settings.png" = "settings"; "panel.png" = "panel" } },
+       Args = @("--page", "2", "--place", "main:0"); Take = @{ "settings.png" = "settings"; "panel.png" = "panel" } },
     @{ Name = "game";   Aspect = "16:9"; Size = "1920x1080"; Grid = "2-3";   Main = (Places "cpu", "gpu", "mem", "disks", "net")
        Args = @("--fake-game"); Take = @{ "panel.png" = "panel-game" } },
     @{ Name = "player"; Aspect = "16:9"; Size = "1920x1080"; Grid = "2-3";   Main = (Places "cpu", "gpu", "mem", "player", "net")

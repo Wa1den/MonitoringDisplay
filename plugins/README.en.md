@@ -2,7 +2,8 @@
 
 *[Русский](README.md)*
 
-A plugin is a DLL that adds widgets, devices with a charge and grids to the panel.
+A plugin is a DLL that adds widgets, devices with a charge, grids and conditions for
+switching layouts to the panel.
 
 ## Installing
 
@@ -72,11 +73,30 @@ With `Condition` and `Active` set, the widget can be assigned as a conditional o
 `IChargeDevice` gives the name, the kind for the icon and the charge; `Charge` is `null` while
 there is no data. The device appears in the Batteries section, where it can be hidden.
 
+### Layout condition
+
+`IPanelCondition` gives a title in lower case and `Holds`: whether the condition holds now. The
+program reads it once a second, and it appears in the «Add a condition» menu of the Layouts
+section. The panel switches at once, so a value that wavers around a threshold needs a margin or
+a delay in the plugin itself. Conditions work in the program since version 0.17.
+
+```csharp
+sealed class Connected(Pad pad) : IPanelCondition
+{
+    public string Id => "connected";
+    public string Title => "a gamepad is connected";
+    public bool Holds => pad.Connected;
+}
+
+public IReadOnlyList<IPanelCondition> Conditions => [new Connected(_pad)];
+```
+
 ### Settings
 
-`Options` are checkboxes the program shows in the card of the plugin and stores with its own
-settings. `IPluginContext.Option("id")` returns the state. It changes right after the click, so
-read it anew each time. Requires program version 0.17.0 or later.
+A plugin with widgets or settings has a section of its own in the menu, under Widgets. It holds
+the colours of the widgets and the checkboxes from `Options`, which the program stores with its
+own settings. `IPluginContext.Option("id")` returns the state. It changes right after the click,
+so read it anew each time. Requires program version 0.17.0 or later.
 
 ```csharp
 public IReadOnlyList<PluginOption> Options => [new("ping", "Show the ping", true)];

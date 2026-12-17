@@ -8,7 +8,7 @@
     <RootNamespace>MonitoringDisplay.DiscordVoice</RootNamespace>
     <GenerateDependencyFile>false</GenerateDependencyFile>
     <DebugType>none</DebugType>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Authors>Wa1den</Authors>
   </PropertyGroup>
 

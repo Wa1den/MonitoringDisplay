@@ -66,6 +66,9 @@ public sealed record WidgetInfo(string Id, SlotKind[] Fits, bool HasCondition)
     public string? Condition => !HasCondition ? null : PluginCondition ?? T("cond." + Id);
 }
 
+/// <summary>A condition a running plugin offers for the layouts, by its id "plugin/condition".</summary>
+public sealed record ConditionInfo(string Id, string Title, string? Note);
+
 /// <summary>
 /// One place on a screen: the widget shown there, and up to three that come forward while
 /// their condition holds, in order of priority: of several conditions met, the first wins.
@@ -89,9 +92,10 @@ public sealed class SlotConfig
 /// <summary>
 /// Aspect ratios, their grids and what can stand in the places.
 ///
-/// The user picks the aspect (or leaves it to the panel's screen), then a grid for the main
-/// screen and one for the game screen. A layout is kept for every aspect, screen and grid, so
-/// trying another grid and coming back loses nothing.
+/// The user picks the aspect (or leaves it to the panel's screen), then a grid for each layout
+/// of the list (<see cref="Config.PanelVariants"/>). The widgets are kept for every aspect,
+/// layout and grid, so trying another grid and coming back loses nothing. A «screen» in the
+/// code below is the id of a layout: until 0.17 there were two, the main and the game screen.
 /// </summary>
 public static class Layouts
 {
@@ -99,9 +103,67 @@ public static class Layouts
     public const string Game = "game";
     public const string Auto = "auto";
 
-    public static readonly string[] Screens = { Main, Game };
+    public static LayoutConfig? Variant(Config c, string id) => c.PanelVariants.FirstOrDefault(l => l.Id == id);
 
-    public static string ScreenTitle(string screen) => T(screen == Game ? "screen.game" : "screen.main");
+    public static string VariantTitle(Config c, string id) =>
+        Variant(c, id) is { Name.Length: > 0 } own ? own.Name : T(id == Game ? "screen.game" : "screen.main");
+
+    /// <summary>The built-in layout whose defaults apply to this one.</summary>
+    static string Like(Config c, string id) => Variant(c, id)?.Like == Game ? Game : Main;
+
+    /// <summary>
+    /// A new layout with the grids and widgets of another one, for every aspect. It goes above
+    /// the main layout and below the rest, and has no conditions yet.
+    /// </summary>
+    public static LayoutConfig AddVariant(Config c, string from)
+    {
+        string id;
+        do id = Guid.NewGuid().ToString("N")[..8]; while (Variant(c, id) != null);
+
+        string name = T("layouts.new");
+        for (int n = 2; c.PanelVariants.Any(l => l.Name == name); n++) name = T("layouts.new.n", n);
+
+        foreach (var (key, grid) in c.PanelGrids.ToList())
+            if (key.Split('|') is [var aspect, var screen] && screen == from) c.PanelGrids[aspect + "|" + id] = grid;
+        foreach (var (key, slots) in c.PanelLayouts.ToList())
+            if (key.Split('|') is [var aspect, var screen, var grid] && screen == from)
+                c.PanelLayouts[aspect + "|" + id + "|" + grid] = slots.Select(s => s.Copy()).ToList();
+
+        var made = new LayoutConfig { Id = id, Name = name, Like = Like(c, from) };
+        c.PanelVariants.Insert(c.PanelVariants.FindIndex(l => l.Id == Main), made);
+        return made;
+    }
+
+    public static void RemoveVariant(Config c, string id)
+    {
+        if (id == Main) return;
+        c.PanelVariants.RemoveAll(l => l.Id == id);
+        foreach (var key in c.PanelGrids.Keys.Where(k => k.Split('|').ElementAtOrDefault(1) == id).ToList()) c.PanelGrids.Remove(key);
+        foreach (var key in c.PanelLayouts.Keys.Where(k => k.Split('|').ElementAtOrDefault(1) == id).ToList()) c.PanelLayouts.Remove(key);
+    }
+
+    /// <summary>The list as read from disk: ids unique and fit for a key, the main layout there and last.</summary>
+    static void NormalizeVariants(Config c)
+    {
+        var list = (c.PanelVariants ?? LayoutConfig.Defaults())
+            .Where(l => l != null && !string.IsNullOrEmpty(l.Id) && !l.Id.Contains('|')).DistinctBy(l => l.Id).ToList();
+        var main = list.FirstOrDefault(l => l.Id == Main) ?? new LayoutConfig { Id = Main };
+        list.Remove(main);
+        list.Add(main);
+        main.Enabled = true;
+        main.When = new();
+        foreach (var l in list)
+        {
+            l.Name ??= "";
+            if (l.Name.Length == 0 && l.Id is not (Main or Game)) l.Name = T("layouts.new");
+            l.Like = l.Id == Game || l.Id != Main && l.Like == Game ? Game : Main;
+            l.When = (l.When ?? new()).Where(w => w != null).ToList();
+            foreach (var w in l.When) w.Normalize();
+        }
+        if (c.GameScreen == false && list.FirstOrDefault(l => l.Id == Game) is { } game) game.Enabled = false;
+        c.GameScreen = null;
+        c.PanelVariants = list;
+    }
 
     /// <summary>
     /// Grid from a list of places: W — large, S — small, F — extra large, a digit after the
@@ -209,9 +271,13 @@ public static class Layouts
     /// <summary>The name of a widget, also of one whose plugin is off.</summary>
     public static string WidgetTitle(string id) => Find(id)?.Title ?? T("widget.missing", id);
 
-    /// <summary>Takes the widgets and grids of the running plugins in place of the previous ones.</summary>
-    public static void SetPlugins(IEnumerable<WidgetInfo> widgets, IReadOnlyList<(string Id, PluginGrid Grid)> grids)
+    /// <summary>The conditions of the running plugins.</summary>
+    public static IReadOnlyList<ConditionInfo> Conditions { get; private set; } = [];
+
+    /// <summary>Takes the widgets, grids and conditions of the running plugins in place of the previous ones.</summary>
+    public static void SetPlugins(IEnumerable<WidgetInfo> widgets, IReadOnlyList<(string Id, PluginGrid Grid)> grids, IReadOnlyList<ConditionInfo> conditions)
     {
+        Conditions = conditions;
         Widgets = OwnWidgets.Concat(widgets).ToArray();
         var aspects = OwnAspects.ToList();
         foreach (var group in grids.GroupBy(g => g.Grid.Aspect))
@@ -282,7 +348,7 @@ public static class Layouts
     static string LayoutKey(Aspect a, string screen, PanelGrid g) => a.Id + "|" + screen + "|" + g.Id;
 
     public static PanelGrid GridFor(Config c, Aspect a, string screen) =>
-        a.Grid(c.PanelGrids.TryGetValue(GridKey(a, screen), out var id) && a.Grids.Any(g => g.Id == id) ? id : screen == Game ? a.GameGrid : a.MainGrid);
+        a.Grid(c.PanelGrids.TryGetValue(GridKey(a, screen), out var id) && a.Grids.Any(g => g.Id == id) ? id : Like(c, screen) == Game ? a.GameGrid : a.MainGrid);
 
     /// <summary>
     /// The widgets of a screen: the stored layout of its grid, or the default one. The default is
@@ -291,7 +357,7 @@ public static class Layouts
     public static List<SlotConfig> Slots(Config c, Aspect a, string screen)
     {
         var grid = GridFor(c, a, screen);
-        return c.PanelLayouts.TryGetValue(LayoutKey(a, screen, grid), out var list) ? list : Default(grid, screen, null);
+        return c.PanelLayouts.TryGetValue(LayoutKey(a, screen, grid), out var list) ? list : Default(grid, Like(c, screen), null);
     }
 
     /// <summary>Keeps a layout edited in the window; the list may be the default copy <see cref="Slots"/> gave.</summary>
@@ -309,7 +375,7 @@ public static class Layouts
         var grid = a.Grid(gridId);
         c.PanelGrids[GridKey(a, screen)] = grid.Id;
         var key = LayoutKey(a, screen, grid);
-        if (!c.PanelLayouts.ContainsKey(key)) c.PanelLayouts[key] = Default(grid, screen, old);
+        if (!c.PanelLayouts.ContainsKey(key)) c.PanelLayouts[key] = Default(grid, Like(c, screen), old);
     }
 
     static readonly string[] MainOrder = { "cpu", "gpu", "mem", "disks", "claude", "net", "player", "procs", "weather" };
@@ -359,9 +425,10 @@ public static class Layouts
     {
         c.PanelGrids ??= new();
         c.PanelLayouts ??= new();
+        NormalizeVariants(c);
         var wide = FindAspect("16:9");
         if (legacy != null)
-            foreach (var screen in Screens)
+            foreach (var screen in new[] { Main, Game })
                 if (legacy.TryGetValue(screen, out var list) && list != null)
                     c.PanelLayouts.TryAdd(LayoutKey(wide, screen, wide.Grid(screen == Game ? "1-3" : "2-3")), list);
 
@@ -369,7 +436,7 @@ public static class Layouts
         {
             var parts = key.Split('|');
             if (c.PanelGrids[key] is { } chosen && OfPlugin(chosen)) continue;
-            if (parts.Length != 2 || Aspects.All(a => a.Id != parts[0]) || !Screens.Contains(parts[1])
+            if (parts.Length != 2 || Aspects.All(a => a.Id != parts[0]) || Variant(c, parts[1]) == null
                 || FindAspect(parts[0]).Grids.All(g => g.Id != c.PanelGrids[key]))
                 c.PanelGrids.Remove(key);
         }
@@ -379,7 +446,7 @@ public static class Layouts
             var aspect = parts.Length == 3 ? Aspects.FirstOrDefault(a => a.Id == parts[0]) : null;
             var grid = aspect?.Grids.FirstOrDefault(g => g.Id == parts[2]);
             if (grid == null && parts.Length == 3 && OfPlugin(parts[2]) && c.PanelLayouts[key] != null) continue;
-            if (grid == null || !Screens.Contains(parts[1])) { c.PanelLayouts.Remove(key); continue; }
+            if (grid == null || Variant(c, parts[1]) == null) { c.PanelLayouts.Remove(key); continue; }
             c.PanelLayouts[key] = Normalize(grid, c.PanelLayouts[key] ?? new());
         }
     }

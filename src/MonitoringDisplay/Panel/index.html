@@ -1403,7 +1403,7 @@ function renderPlayer(){
 /// первый в списке). Он встаёт на место основного, остальные карточки не двигаются; в месте на
 /// всю ширину виджет встаёт справа малой карточкой, а основной сужается. Очень большое место
 /// вертикального экрана сузить некуда, виджетов по условию у него нет.
-function screenNow(){ return PREVIEW ? P.screen : (S.scene === 'game' ? 'game' : 'main'); }
+function screenNow(){ const id = PREVIEW ? P.screen : S.scene; return G.screens[id] ? id : 'main'; }
 
 /// Шаблон карточки для виджета в месте этого размера.
 function variant(id, kind){

@@ -36,15 +36,18 @@ public sealed partial class MainWindow : Window
 
     const int PanelSection = 0;
     const int LayoutSection = 1;
-    const int BatterySection = 12;
-    const int PluginSection = 13;
+    const int WidgetSection = 2;
+    const int CpuSection = 3;
+    const int GpuSection = 4;
+    const int BatterySection = 13;   // последний из вложенных в «Виджеты», первый — CPU
+    const int PluginSection = 14;
     // выше 120 % крупный текст уже не помещается в карточки (проверка пользователя 11.12.2026)
     const double ZoomMax = 120;
-    // раздел на каждый виджет панели, между общими «Панель», «Раскладка», «Погода», «Заряд» и «Общее»
+    // раздел на каждый виджет панели, между общими «Панель», «Раскладки», «Виджеты», «Погода», «Заряд» и «Общее»
     static readonly string[] Sections =
-        { "nav.panel", "nav.layout", "nav.cpu", "nav.gpu", "nav.game", "nav.mem", "nav.disks", "nav.net", "nav.procs", "nav.player", "nav.claude", "nav.weather", "nav.bats", "nav.plugins", "nav.general" };
+        { "nav.panel", "nav.layout", "nav.widgets", "nav.cpu", "nav.gpu", "nav.game", "nav.mem", "nav.disks", "nav.net", "nav.procs", "nav.player", "nav.claude", "nav.weather", "nav.bats", "nav.plugins", "nav.general" };
     static readonly string[] Glyphs =
-        { "", "", "", "", "", "", "", "", "", "", "", "", "", "", "" };
+        { "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "" };
 
     readonly Config _settings;
     Config _saved;
@@ -63,7 +66,6 @@ public sealed partial class MainWindow : Window
     Button _toggle = null!;
     CheckBox _canvasToggle = null!, _numbersToggle = null!;
     StackPanel _canvasTools = null!;
-    ToggleButton _mainScreenButton = null!, _gameScreenButton = null!;
     CheckBox _triggersToggle = null!;
     ColumnDefinition _canvasColumn = null!;
     Grid _canvasHost = null!;
@@ -72,7 +74,7 @@ public sealed partial class MainWindow : Window
     TextBlock _dirtyText = null!;
     Button _applyButton = null!, _cancelButton = null!;
 
-    string _screen = Layouts.Main;   // экран раскладки на холсте и на странице
+    string _screen = Layouts.Main;   // id раскладки на холсте и на странице
     int _selected = -1;
     double? _wideWidth;
 
@@ -83,7 +85,7 @@ public sealed partial class MainWindow : Window
 
     public event Action? ExitRequested;
 
-    /// <summary>Screen and place the layout page opens on, from <c>--place game:0</c> of a test run.</summary>
+    /// <summary>Layout and place the widget page opens on, from <c>--place game:0</c> of a test run.</summary>
     public static (string Screen, int Index)? StartPlace { get; set; }
 
     public MainWindow(Config settings, Host host, bool sandbox, int startPage, bool startMinimized)
@@ -91,11 +93,13 @@ public sealed partial class MainWindow : Window
         _settings = settings;
         _host = host;
         _sandbox = sandbox;
-        _page = Math.Clamp(startPage, 0, Sections.Length - 1);
-        if (StartPlace is { } place && Layouts.Screens.Contains(place.Screen))
+        FindPluginPages();
+        _page = Math.Clamp(startPage, 0, Sections.Length + _pluginPages.Count - 1);
+        if (StartPlace is { } place && Layouts.Variant(settings, place.Screen) != null)
         {
             _screen = place.Screen;
             _selected = place.Index;
+            _layoutOpen = true;
         }
 
         // Галка автозапуска показывает запись в Run, а не флаг в файле. Читается до снимка,
@@ -228,13 +232,15 @@ public sealed partial class MainWindow : Window
         _nav = new ListBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Top };
         ScrollViewer.SetHorizontalScrollBarVisibility(_nav, ScrollBarVisibility.Disabled);
         var itemStyle = new Style(typeof(ListBoxItem));
-        itemStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(12, 9, 12, 9)));
+        itemStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(12, 8, 12, 8)));
         itemStyle.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0, 1, 0, 1)));
         _nav.ItemContainerStyle = itemStyle;
         _nav.SelectionChanged += (_, _) =>
         {
             if (_rebuildingUi) return;
-            if (_nav.SelectedIndex >= 0) ShowPage(_nav.SelectedIndex);
+            if (_nav.SelectedItem is not ListBoxItem { Tag: int page }) return;
+            if (page == WidgetSection || Nested(page)) UnfoldWidgets(true);
+            ShowPage(page);
         };
 
         _rail = new DockPanel { Margin = new Thickness(6, 12, 6, 12) };
@@ -344,18 +350,9 @@ public sealed partial class MainWindow : Window
         return row;
     }
 
-    /// <summary>Over the canvas: which screen it shows, and whether conditional widgets are shown as if their condition held.</summary>
+    /// <summary>Over the canvas: which layout it shows, and whether conditional widgets are shown as if their condition held.</summary>
     StackPanel BuildCanvasTools()
     {
-        ToggleButton ScreenButton(string screen)
-        {
-            var b = new ToggleButton { Content = Layouts.ScreenTitle(screen), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 4, 0) };
-            b.Click += (_, _) => ChooseScreen(screen);
-            return b;
-        }
-        _mainScreenButton = ScreenButton(Layouts.Main);
-        _gameScreenButton = ScreenButton(Layouts.Game);
-
         _triggersToggle = (CheckBox)Ui.Check(T("canvas.triggers"), false, v => SyncPreview());
         _triggersToggle.Margin = new Thickness(12, 0, 0, 0);
         _triggersToggle.ToolTip = T("canvas.triggers.note");
@@ -367,8 +364,7 @@ public sealed partial class MainWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, _captionWidth + CaptionGap, 0)
         };
-        tools.Children.Add(_mainScreenButton);
-        tools.Children.Add(_gameScreenButton);
+        tools.Children.Add(BuildLayoutPicker());
         tools.Children.Add(_triggersToggle);
         WindowChrome.SetIsHitTestVisibleInChrome(tools, true);
         return tools;
@@ -448,7 +444,7 @@ public sealed partial class MainWindow : Window
             SyncPreview();
         }
         // не раньше конца события списка: страница могла перестраиваться из-за выбора экрана в ней
-        if (_page is PanelSection or LayoutSection) Dispatcher.BeginInvoke(() => ShowPage(_page), DispatcherPriority.Input);
+        if (_page is PanelSection or WidgetSection) Dispatcher.BeginInvoke(() => ShowPage(_page), DispatcherPriority.Input);
     }
 
     bool _abovePanel;
@@ -482,8 +478,8 @@ public sealed partial class MainWindow : Window
         _numbersToggle.Content = T("title.numbers");
         _triggersToggle.Content = T("canvas.triggers");
         _triggersToggle.ToolTip = T("canvas.triggers.note");
-        _mainScreenButton.Content = Layouts.ScreenTitle(Layouts.Main);
-        _gameScreenButton.Content = Layouts.ScreenTitle(Layouts.Game);
+        _layoutPicker.ToolTip = T("canvas.layout.note");
+        FillLayoutPicker();
         _dirtyText.Text = T("bar.dirty");
         _applyButton.Content = T("bar.apply");
         _cancelButton.Content = T("bar.cancel");
@@ -499,10 +495,10 @@ public sealed partial class MainWindow : Window
     {
         Loc.Load(_settings.Language);
         RetitleChrome();
+        _host.PanelLanguageChanged();   // погода и дата на панели идут на языке программы
+        _host.PluginsChanged();   // названия и тексты плагинов тоже; до меню, в нём их разделы
         RebuildSections();
         ApplyCanvasVisibility();
-        _host.PanelLanguageChanged();   // погода и дата на панели идут на языке программы
-        _host.PluginsChanged();   // названия и тексты плагинов тоже
     }
 
     // ---- разделы ----------------------------------------------------------
@@ -511,19 +507,89 @@ public sealed partial class MainWindow : Window
     {
         _rebuildingUi = true;
         _nav.Items.Clear();
-        for (int i = 0; i < Sections.Length; i++)
+
+        // плагин мог пропасть или сменить место в списке: открытым остаётся его раздел, а не номер
+        string? open = _page >= Sections.Length ? _pluginPages.ElementAtOrDefault(_page - Sections.Length)?.Id : null;
+        FindPluginPages();
+        if (_page >= Sections.Length)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(new TextBlock { Text = Glyphs[i], FontFamily = Ui.IconFont, FontSize = 16, Foreground = Ui.Fg, VerticalAlignment = VerticalAlignment.Center });
-            row.Children.Add(new TextBlock { Text = T(Sections[i]), FontSize = Ui.TextSize, Foreground = Ui.Fg, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-            _nav.Items.Add(new ListBoxItem { Content = row });
+            int at = _pluginPages.FindIndex(p => p.Id == open);
+            _page = at < 0 ? PluginSection : Sections.Length + at;
         }
-        _nav.SelectedIndex = _page;
+
+        foreach (int i in Enumerable.Range(0, PluginSection).Concat(Enumerable.Range(Sections.Length, _pluginPages.Count)).Concat(Enumerable.Range(PluginSection, Sections.Length - PluginSection)))
+        {
+            bool plugin = i >= Sections.Length;
+            // разделы виджетов вложены в «Виджеты»: пункты того же списка с отступом, номер раздела остаётся номером пункта
+            var row = new DockPanel { Margin = new Thickness(Nested(i) ? 16 : 0, 0, 0, 0) };
+            if (i == WidgetSection) row.Children.Add(BuildWidgetsFold());
+            row.Children.Add(new TextBlock { Text = Glyphs[plugin ? PluginSection : i], FontFamily = Ui.IconFont, FontSize = 16, Foreground = Ui.Fg, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = plugin ? _pluginPages[i - Sections.Length].Name : T(Sections[i]), FontSize = Ui.TextSize, Foreground = Ui.Fg, Margin = new Thickness(12, 0, 0, 0), MaxWidth = 170, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+            _nav.Items.Add(new ListBoxItem { Tag = i, Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch });
+        }
+        // ширина меряется с раскрытыми разделами, чтобы сворачивание не сдвигало страницу
+        _nav.MinWidth = 0;
+        _nav.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        _nav.MinWidth = _nav.DesiredSize.Width;
+        UnfoldWidgets(_widgetsOpen || _page == WidgetSection || Nested(_page));
+        SelectSection(_page);
         ShowPage(_page);
         _canvasToggle.IsChecked = _settings.ShowCanvas;
         _numbersToggle.IsChecked = _settings.ShowPlaceNumbers;
         RefreshState();
         Done();
+    }
+
+    bool _widgetsOpen;
+    TextBlock _widgetsFold = null!;
+
+    static bool Nested(int section) => section is > WidgetSection and <= BatterySection || section >= Sections.Length;
+
+    sealed record PluginPageInfo(string Id, string Name, PluginHost.Entry Entry, IPanelPlugin Plugin);
+
+    /// <summary>
+    /// Running plugins that have something to set up. Their sections are numbered after the
+    /// program's own ones, so those keep their numbers, and stand last under «Widgets».
+    /// </summary>
+    List<PluginPageInfo> _pluginPages = new();
+
+    void FindPluginPages() => _pluginPages = _host.Plugins.Entries
+        .SelectMany(e => e.Plugins.Select(p => PluginHost.Safe(e, () => p.Widgets.Count + p.Options.Count > 0 ? new PluginPageInfo(p.Id, p.Name, e, p) : null, null)))
+        .OfType<PluginPageInfo>().ToList();
+
+    /// <summary>Selects a section in the menu; the menu shows its page unless it is being rebuilt.</summary>
+    void SelectSection(int section) => _nav.SelectedItem = _nav.Items.OfType<ListBoxItem>().FirstOrDefault(i => i.Tag is int n && n == section);
+
+    /// <summary>The arrow at the «Widgets» section. It folds the sections of the single widgets without opening a page.</summary>
+    TextBlock BuildWidgetsFold()
+    {
+        _widgetsFold = new TextBlock
+        {
+            FontFamily = Ui.IconFont,
+            FontSize = 12,
+            Foreground = Ui.FgDim,
+            Background = Brushes.Transparent,
+            Padding = new Thickness(8, 4, 0, 4),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        DockPanel.SetDock(_widgetsFold, Dock.Right);
+        _widgetsFold.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            e.Handled = true;   // иначе щелчок выберет раздел
+            bool open = !_widgetsOpen;
+            // открытый раздел виджета не прячется: страница переходит к «Виджетам»
+            if (!open && Nested(_page)) SelectSection(WidgetSection);
+            UnfoldWidgets(open);
+        };
+        return _widgetsFold;
+    }
+
+    void UnfoldWidgets(bool open)
+    {
+        _widgetsOpen = open;
+        _widgetsFold.Text = open ? "\uE70E" : "\uE70D";
+        foreach (var item in _nav.Items.OfType<ListBoxItem>())
+            if (item.Tag is int section && Nested(section)) item.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Drops the rebuild flag once the layout has settled: controls raise change events on entering the tree.</summary>
@@ -544,19 +610,21 @@ public sealed partial class MainWindow : Window
         _pageHost.Content = index switch
         {
             PanelSection => PanelPage(),
-            LayoutSection => LayoutPage(),
-            2 => TemperatureWidgetPage("cpu", "CPU"),
-            3 => TemperatureWidgetPage("gpu", "GPU"),
-            4 => GamePage(),
-            5 => MemPage(),
-            6 => DisksPage(),
-            7 => NetPage(),
-            8 => ProcsPage(),
-            9 => PlayerPage(),
-            10 => ClaudePage(),
-            11 => WeatherPage(),
+            LayoutSection => LayoutsPage(),
+            WidgetSection => WidgetsPage(),
+            CpuSection => TemperatureWidgetPage("cpu", "CPU"),
+            GpuSection => TemperatureWidgetPage("gpu", "GPU"),
+            5 => GamePage(),
+            6 => MemPage(),
+            7 => DisksPage(),
+            8 => NetPage(),
+            9 => ProcsPage(),
+            10 => PlayerPage(),
+            11 => ClaudePage(),
+            12 => WeatherPage(),
             BatterySection => BatteryPage(),
             PluginSection => PluginsPage(),
+            _ when index >= Sections.Length => PluginPage(_pluginPages[index - Sections.Length]),
             _ => GeneralPage()
         };
         RefreshState();
@@ -591,13 +659,13 @@ public sealed partial class MainWindow : Window
         return stack;
     }
 
-    // ---- раздел «Раскладка» -----------------------------------------------
+    // ---- раздел «Виджеты» -------------------------------------------------
 
     /// <summary>
-    /// The places of the screen shown on the canvas, each with its widget and the one that
+    /// The grid and the places of the layout shown on the canvas, each with its widget and the one that
     /// replaces it while its condition holds. A click on the canvas selects the place here.
     /// </summary>
-    UIElement LayoutPage()
+    UIElement WidgetsPage()
     {
         var aspect = _host.Aspect;
         var grid = Layouts.GridFor(_settings, aspect, _screen);
@@ -610,7 +678,7 @@ public sealed partial class MainWindow : Window
         picture.ToolTip = grid.Title;
         var choose = Ui.Btn(T("layout.grid.choose"), () =>
         {
-            var dialog = new GridPickerDialog(aspect, Layouts.HeaderHeight(_settings, aspect.Header), grid.Id, Layouts.ScreenTitle(_screen), this);
+            var dialog = new GridPickerDialog(aspect, Layouts.HeaderHeight(_settings, aspect.Header), grid.Id, Layouts.VariantTitle(_settings, _screen), this);
             if (dialog.ShowDialog() != true || dialog.Result is not { } id || id == grid.Id) return;
             Layouts.ChooseGrid(_settings, aspect, _screen, id);
             _selected = -1;
@@ -623,14 +691,7 @@ public sealed partial class MainWindow : Window
 
         var stack = Stack(
             Card(
-                Ui.Check(T("layout.gamescreen"), _settings.GameScreen, v =>
-                {
-                    if (_rebuildingUi) return;
-                    _settings.GameScreen = v;
-                    Touch();
-                }, T("layout.gamescreen.note"))),
-            Card(
-                Ui.Combo(T("layout.screen"), Layouts.Screens, _screen, Layouts.ScreenTitle, s =>
+                Ui.Combo(T("layout.screen"), _settings.PanelVariants.Select(l => l.Id).ToList(), _screen, id => Layouts.VariantTitle(_settings, id), s =>
                 {
                     if (_rebuildingUi) return;
                     ChooseScreen(s);
@@ -762,7 +823,7 @@ public sealed partial class MainWindow : Window
         if (_screen != screen) _selected = -1;
         _screen = screen;
         SyncPreview();
-        if (_page == LayoutSection) ShowPage(LayoutSection);
+        if (_page is LayoutSection or WidgetSection) ShowPage(_page);
     }
 
     /// <summary>A place chosen on the canvas or on the page: the page shows it, the canvas outlines it.</summary>
@@ -770,20 +831,25 @@ public sealed partial class MainWindow : Window
     {
         _selected = index;
         SyncPreview();
-        if (fromCanvas && _page != LayoutSection)
+        if (fromCanvas && _page != WidgetSection)
         {
             _rebuildingUi = true;
-            _nav.SelectedIndex = LayoutSection;
+            SelectSection(WidgetSection);
             Done();
         }
         // страница пересобирается после текущего события мыши, иначе щелчок уходит в уже снятую карточку
-        Dispatcher.BeginInvoke(() => ShowPage(LayoutSection), DispatcherPriority.Input);
+        Dispatcher.BeginInvoke(() => ShowPage(WidgetSection), DispatcherPriority.Input);
     }
 
     void SyncPreview()
     {
-        _mainScreenButton.IsChecked = _screen == Layouts.Main;
-        _gameScreenButton.IsChecked = _screen == Layouts.Game;
+        if (Layouts.Variant(_settings, _screen) == null)   // отменённое добавление раскладки
+        {
+            _screen = Layouts.Main;
+            _selected = -1;
+            _layoutOpen = false;
+        }
+        FillLayoutPicker();
         _host.SetPreview(_screen, _selected, _triggersToggle.IsChecked == true, _settings.ShowPlaceNumbers);
     }
 
@@ -972,8 +1038,11 @@ public sealed partial class MainWindow : Window
                     row.Text = d.Connected ? BatteryText(new Sources.Battery(d.Percent, d.Charging)) : T("bats.disconnected");
         }
         if (_page == PluginSection) RefreshPlugins();
+        if (_page == LayoutSection)
+            foreach (var (id, mark) in _activeMarks)
+                mark.Visibility = id == _host.ActiveLayout ? Visibility.Visible : Visibility.Collapsed;
         if (_weatherNow != null) _weatherNow.Text = _host.WeatherStatus;
-        if (!_builtWithAida && _host.AidaCount > 0 && _page is 2 or 3) { ShowPage(_page); return; }
+        if (!_builtWithAida && _host.AidaCount > 0 && _page is CpuSection or GpuSection) { ShowPage(_page); return; }
         if (_warnFor != null && _warnBox != null && _warnText != null)
         {
             var missing = _host.Missing(_warnFor);
@@ -1670,7 +1739,7 @@ public sealed partial class MainWindow : Window
 
     readonly List<(PluginHost.Entry Entry, TextBlock Error)> _pluginErrors = new();
 
-    /// <summary>The plugins found in the folders: what each adds, its switch and the colours of its widgets.</summary>
+    /// <summary>The plugins found in the folders: what each adds, its switch and its error.</summary>
     UIElement PluginsPage()
     {
         _host.Plugins.Scan();
@@ -1728,12 +1797,21 @@ public sealed partial class MainWindow : Window
             Adds("plugins.widgets", widgets.Select(w => w.Title));
             Adds("plugins.devices", _host.PluginDevices.Where(d => Own(d.Id)).Select(d => d.Name));
             Adds("plugins.grids", Layouts.Aspects.Where(a => a.Grids.Any(g => Own(g.Id))).Select(a => a.Id + " (" + string.Join("; ", a.Grids.Where(g => Own(g.Id)).Select(g => g.Title)) + ")"));
-            foreach (var w in widgets)
-                items.Add(ColorPicker(w.Id, label: widgets.Count > 1 ? T("plugins.color", w.Title) : null));
-            foreach (var p in e.Plugins) items.AddRange(PluginHost.Safe(e, () => PluginOptions(p), []));
+            Adds("plugins.conditions", Layouts.Conditions.Where(c => Own(c.Id)).Select(c => c.Title));
         }
         items.Add(error);
         return Card(items.ToArray());
+    }
+
+    /// <summary>The section of a plugin: the colours of its widgets and its own settings.</summary>
+    UIElement PluginPage(PluginPageInfo page)
+    {
+        var items = new List<UIElement> { Ui.Header(page.Name), Ui.Note(PluginHost.Safe(page.Entry, () => page.Plugin.Description, "")) };
+        var widgets = Layouts.Widgets.Where(w => w.Id.StartsWith(page.Id + "/", StringComparison.Ordinal)).ToList();
+        foreach (var w in widgets)
+            items.Add(ColorPicker(w.Id, label: widgets.Count > 1 ? T("plugins.color", w.Title) : null));
+        items.AddRange(PluginHost.Safe(page.Entry, () => PluginOptions(page.Plugin), []));
+        return Scroll(Stack(Card(items.ToArray())));
     }
 
     /// <summary>The checkboxes of a plugin. One that needs another, switched off now, is greyed out.</summary>
@@ -1760,6 +1838,19 @@ public sealed partial class MainWindow : Window
         _host.PluginsChanged();
         _selected = -1;
         FormEdited();
+        // разделы плагинов в меню; после текущего события, как и страница
+        Dispatcher.BeginInvoke(() =>
+        {
+            RebuildSections();
+            FitSections();
+        }, DispatcherPriority.Input);
+    }
+
+    /// <summary>The menu got wider or narrower with the sections of plugins: the limits of the window follow, its own width stays if it can.</summary>
+    void FitSections()
+    {
+        if (_settings.ShowCanvas) MinWidth = LeftColumnWidth() + PageWidth + CanvasMinWidth;
+        else ApplyCanvasVisibility();
     }
 
     /// <summary>A plugin put into the folder or taken out shows on the page within a second, as does an error.</summary>
@@ -1947,9 +2038,10 @@ public sealed partial class MainWindow : Window
         _host.LayoutChanged();
         if (cityChanged) _host.RestartWeather();
 
+        SyncPreview();   // до страницы: раскладки, выбранной в окне, после отмены может не быть
         RebuildSections();
         if (languageChanged) ApplyCanvasVisibility();
-        SyncPreview();
+        else if (pluginsChanged) FitSections();
         Touch();
     }
 

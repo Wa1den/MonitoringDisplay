@@ -14,6 +14,7 @@ public sealed class DiscordVoicePlugin : IPanelPlugin
     IPluginContext? _context;
     Call? _call;
     VoiceWidget? _widget;
+    CallCondition? _condition;
 
     bool Russian => _context?.Language == "ru";
     string T(string ru, string en) => Russian ? ru : en;
@@ -21,10 +22,12 @@ public sealed class DiscordVoicePlugin : IPanelPlugin
     public int ApiVersion => PluginApi.Version;
     public string Id => "discord-voice";
     public string Name => "Discord";
-    public string Description => T("Виджет голосового звонка. При первом включении Discord спросит доступ.",
-                                   "A widget of the voice call. Discord asks for access the first time.");
+    public string Description => T("Виджет голосового звонка и условие для раскладки. При первом включении Discord спросит доступ.",
+                                   "A widget of the voice call and a condition for layouts. Discord asks for access the first time.");
 
     public IReadOnlyList<IPanelWidget> Widgets => _widget == null ? [] : [_widget];
+
+    public IReadOnlyList<IPanelCondition> Conditions => _condition == null ? [] : [_condition];
 
     public IReadOnlyList<PluginOption> Options =>
     [
@@ -47,10 +50,22 @@ public sealed class DiscordVoicePlugin : IPanelPlugin
         _context = context;
         _call = new Call(Application, context.DataFolder, context.Log);
         _widget = new VoiceWidget(context, _call);
+        _condition = new CallCondition(context, _call);
         _call.Start();
     }
 
     public void Dispose() => _call?.Dispose();
+}
+
+/// <summary>Brings up a layout of the panel while the user is in a call.</summary>
+sealed class CallCondition(IPluginContext context, Call call) : IPanelCondition
+{
+    public string Id => "in-call";
+    public string Title => context.Language == "ru" ? "идёт звонок в Discord" : "a Discord call is on";
+    public string Note => context.Language == "ru"
+        ? "Вы в голосовом канале или в личном звонке, даже если в нём больше никого нет. После выхода раскладка держится 2 секунды."
+        : "You are in a voice channel or a private call, even alone. The layout stays for 2 seconds after you leave.";
+    public bool Holds => call.On;
 }
 
 sealed class VoiceWidget(IPluginContext context, Call call) : IPanelWidget
@@ -63,7 +78,7 @@ sealed class VoiceWidget(IPluginContext context, Call call) : IPanelWidget
     public string Color => "#9085e9";
 
     public string Condition => T("идёт звонок", "a call is on");
-    public bool Active => call.View().State == CallState.InCall;
+    public bool Active => call.On;
 
     public IReadOnlyDictionary<string, object?> Values
     {
