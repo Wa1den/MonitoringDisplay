@@ -428,7 +428,7 @@ public sealed class Host : IDisposable
         PanelView.Covers = _media.Cover;
         _ping = new PingSource(() => _config.PingHost);
         _claude = new ClaudeSource(options.Sandbox ? Path.Combine(Config.Folder, "usage.json") : null,
-                                    () => _config.ClaudeKeepMinutes, () => _config.ClaudeClearedAt);
+                                    () => _config.ClaudeKeepMinutes, () => _config.ClaudeClearedAt, () => _config.ClaudeIdleHours);
         _procs = new ProcessSource(() => _config.ProcsGroupWebView, options.FakeProcs);
         PanelView.Icons = _procs.Icon;
         _rules = new LayoutRules(_procs.Running, plugins.Holds);

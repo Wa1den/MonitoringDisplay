@@ -54,12 +54,14 @@ public sealed class ClaudeSource
 
     readonly Func<int> _keepMinutes;
     readonly Func<DateTime?> _clearedAt;
+    readonly Func<int> _idleHours;
 
-    public ClaudeSource(string? usageFile, Func<int> keepMinutes, Func<DateTime?> clearedAt)
+    public ClaudeSource(string? usageFile, Func<int> keepMinutes, Func<DateTime?> clearedAt, Func<int> idleHours)
     {
         UsageFile = usageFile ?? DefaultUsageFile;
         _keepMinutes = keepMinutes;
         _clearedAt = clearedAt;
+        _idleHours = idleHours;
     }
 
     /// <summary>Sessions seen at work, and those that finished since and have not been looked at, with the time they finished.</summary>
@@ -85,9 +87,12 @@ public sealed class ClaudeSource
         {
             var now = DateTime.UtcNow;
             int keep = _keepMinutes();
-            return now - _lastBusy < HoldAfterBusy || _unviewed.Values.Any(at => keep <= 0 || now - at < TimeSpan.FromMinutes(keep));
+            return now - _lastBusy < HoldAfterBusy || _unviewed.Values.Any(at => !Expired(at) && (keep <= 0 || now - at < TimeSpan.FromMinutes(keep)));
         }
     }
+
+    /// <summary>Idle for longer than the set hours: off the card, and no longer a reason to show it.</summary>
+    bool Expired(DateTime since) => _idleHours() is > 0 and var hours && DateTime.UtcNow - since > TimeSpan.FromHours(hours);
 
     /// <summary>The finished sessions were cleared: the widget goes at once, without the usual hold.</summary>
     public void Clear()
@@ -103,7 +108,7 @@ public sealed class ClaudeSource
         if (all.Any(s => s.State != "idle")) _lastBusy = DateTime.UtcNow;
         TrackViews(all);
         var cleared = _clearedAt();
-        Sessions = cleared == null ? all : all.Where(s => s.State != "idle" || s.Since > cleared).ToList();
+        Sessions = all.Where(s => s.State != "idle" || (cleared == null || s.Since > cleared) && !Expired(s.Since)).ToList();
         ReadUsage();
     }
 
