@@ -235,6 +235,9 @@ public sealed partial class MainWindow : Window
         itemStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(12, 8, 12, 8)));
         itemStyle.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0, 1, 0, 1)));
         _nav.ItemContainerStyle = itemStyle;
+        // пункты отступают от полосы прокрутки, только пока она видна; место под неё в ширине есть всегда
+        _nav.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
+            _nav.Padding = new Thickness(0, 0, e.ExtentHeight > e.ViewportHeight ? CardGutter : 0, 0)));
         _nav.SelectionChanged += (_, _) =>
         {
             if (_rebuildingUi) return;
@@ -528,9 +531,13 @@ public sealed partial class MainWindow : Window
             _nav.Items.Add(new ListBoxItem { Tag = i, Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch });
         }
         // ширина меряется с раскрытыми разделами, чтобы сворачивание не сдвигало страницу
+        // и с местом под полосу прокрутки, которая появляется в невысоком окне
         _nav.MinWidth = 0;
+        var padding = _nav.Padding;
+        _nav.Padding = new Thickness(0);
         _nav.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        _nav.MinWidth = _nav.DesiredSize.Width;
+        _nav.MinWidth = _nav.DesiredSize.Width + CardGutter;
+        _nav.Padding = padding;   // ScrollChanged не придёт, если размеры списка останутся прежними
         UnfoldWidgets(_widgetsOpen || _page == WidgetSection || Nested(_page));
         SelectSection(_page);
         ShowPage(_page);
@@ -1523,6 +1530,12 @@ public sealed partial class MainWindow : Window
                 Touch();
             }, help: T("claude.keep.note"), format: v => v < 1 ? T("claude.keep.never") : T("claude.keep.value", (int)v)),
             clear,
+            Ui.Slider(T("claude.idle"), _settings.ClaudeIdleHours, 0, 48, 1, v =>
+            {
+                if (_rebuildingUi) return;
+                _settings.ClaudeIdleHours = (int)v;
+                Touch();
+            }, help: T("claude.idle.note"), format: v => v < 1 ? T("claude.idle.never") : T("claude.idle.value", (int)v)),
             Ui.Readout(T("claude.sessions"), _stateSessions, T("claude.sessions.note")),
             Ui.Readout(T("claude.limits"), _stateLimits, T("claude.limits.note")))));
         RefreshState();

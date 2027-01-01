@@ -157,6 +157,9 @@ public sealed class Config
     /// <summary>Sessions that finished before this moment are off the card; set by the button and saved at once.</summary>
     public DateTime? ClaudeClearedAt { get; set; }
 
+    /// <summary>Hours after which an idle session leaves the card by itself; 0 keeps it.</summary>
+    public int ClaudeIdleHours { get; set; }
+
     /// <summary>Letters to show, in order; empty shows the fixed drives, at most four.</summary>
     public List<string> Disks { get; set; } = new();
 
