@@ -23,7 +23,7 @@ full width of the panel.
 | **CPU** | temperature in a ring, load, clock, power, fan, second temperature (CCD), load or temperature chart | | |
 | **GPU** | the same for the graphics card, the second temperature is the hotspot | | |
 | **Memory** | RAM and video memory in use, module temperature, a chart of choice | | |
-| **Storage** | free space, fill and temperature of every drive | | |
+| **Storage** | free space, fill, temperature, reads and writes of every drive | | drive load above a threshold |
 | **Network** | download and upload with a chart, ping to a set address | | traffic above a threshold |
 | **Processes** | the programs that load the processor or hold memory the most; the processes of one program are summed | yes | processor load above a threshold |
 | **Game** | FPS, 1 % low, frame time, GPU load, frame time or FPS chart | yes | |

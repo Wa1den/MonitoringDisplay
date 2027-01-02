@@ -55,6 +55,7 @@ export class Computer {
       down: new Walk(0, 1, {inertia: .25, hold: [5, 25]}),
       up: new Walk(30, 420, {inertia: .3}),
       ping: new Walk(11, 24, {noise: .15}),
+      disks: [0, 1, 2, 3].map(() => [new Walk(0, 1, {inertia: .3, hold: [4, 20]}), new Walk(0, 1, {inertia: .3, hold: [4, 20]})]),
     };
     this.cpuTemp = game ? 68 : 48; this.gpuTemp = game ? 66 : 41;
     this.ramTemp = game ? 47 : 42;
@@ -89,6 +90,7 @@ export class Computer {
     v['vram.temp'] = this.gpuTemp + 6; v['vram.volt'] = .78 + v['gpu.load'] * .0029;
     v['net.down'] = 40 + 7400 * w.down.next() ** 3; v['net.up'] = w.up.next();
     v['net.ping'] = Math.round(w.ping.next()); v['net.pinging'] = true;
+    w.disks.forEach(d => d.forEach(x => x.next()));
     for (const k of CHARTED){ this.hist[k].push(v[k]); if (this.hist[k].length > HISTORY) this.hist[k].shift(); }
 
     if (this.game){
@@ -129,7 +131,8 @@ export class Computer {
     const s = {
       ...this.last, 'cpu.name': 'Ryzen 7 7800X3D', 'gpu.name': 'GeForce RTX 4080', q: this.q,
       dimm: [this.ramTemp, this.ramTemp - 1.4],
-      disks: [{l: 'C', free: 212, total: 931, temp: 44}, {l: 'D', free: 640, total: 1863, temp: 41}, {l: 'E', free: 96, total: 466, temp: 37}, {l: 'F', free: 1290, total: 3726, temp: 35}],
+      disks: [{l: 'C', free: 212, total: 931, temp: 44}, {l: 'D', free: 640, total: 1863, temp: 41}, {l: 'E', free: 96, total: 466, temp: 37}, {l: 'F', free: 1290, total: 3726, temp: 35}]
+        .map((d, i) => { const [r, w] = this.w.disks[i].map((x, j) => [620, 210][j] / (i * 2 + 1) * x.value ** 4); return {...d, r, w, a: Math.min(100, (r + w) * (i * 2 + 1) / 8)}; }),
       weather: weather(lang),
       bats: [{k: 'headset', p: 64, c: false}, {k: 'mouse', p: 82, c: true}], batLow: 20,
       claude: {

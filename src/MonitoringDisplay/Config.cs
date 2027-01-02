@@ -142,6 +142,9 @@ public sealed class Config
     /// <summary>Traffic, down and up together in MB/s, above which the network widget comes forward.</summary>
     public double NetTriggerMBps { get; set; } = 2;
 
+    /// <summary>Share of time the busiest drive shown is busy, %, from which the drives widget comes forward.</summary>
+    public double DisksTriggerLoad { get; set; } = 50;
+
     /// <summary>Processor load, %, above which the process top comes forward.</summary>
     public double ProcsTriggerLoad { get; set; } = 70;
 

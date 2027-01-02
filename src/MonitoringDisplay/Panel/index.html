@@ -323,6 +323,11 @@ body.moving::after{content:attr(data-drag);position:fixed;inset:0;display:flex;a
 .k-W .drive .t em{font-size:64px}
 .k-W .drive .bar{height:20px}
 @container (aspect-ratio < 1){ .k-W .drives{grid-template-columns:1fr} }
+/* чтение и запись под полосой; числа фиксированной ширины, чтобы строка не дрожала */
+.drive .io{display:flex;align-items:baseline;gap:20px;margin-top:6px;font-size:30px;line-height:1.1;color:var(--t3);white-space:nowrap;overflow:hidden}
+.drive .io b{font-weight:400;color:var(--t2);font-variant-numeric:tabular-nums}
+.drive .io small{font-size:inherit;margin-left:auto}
+.drives.noio .io{display:none}
 /* диски не помещаются по высоте (fitDrives): полоса в строке справа от свободного места, буква
    ближе к числу. Колонки общие для всех строк, чтобы полосы начинались ровно; dense ставит
    полосу назад в третью колонку её строки, хотя в разметке она идёт после температуры */
@@ -817,7 +822,7 @@ let TR = {};
 const EN = {locale: 'en-GB', player: 'Player', paused: '{0} · paused', nothing: 'nothing plays', nolimits: 'no limits',
   working: 'working', waiting: 'waiting', idle: 'idle', now: 'now', min: '{0} min', hours: '{0} h',
   nosessions: 'no sessions', sessions: '{0} sessions', nogame: 'no game', noping: 'no ping', pingms: '{0} ms',
-  gb: 'GB', kbs: 'KB/s', mbs: 'MB/s', ago30s: '−30 s', ago5m: '−5 min', drag: 'Drag the panel with the mouse',
+  gb: 'GB', read: 'read', write: 'write', kbs: 'KB/s', mbs: 'MB/s', ago30s: '−30 s', ago5m: '−5 min', drag: 'Drag the panel with the mouse',
   load: 'Load', temp: 'Temperature', fps: 'FPS', frametime: 'Frame time', download: 'Download', upload: 'Upload',
   procs: 'Processes', mem: 'Memory', mb: 'MB', weather: 'Weather', 'wx.feels': 'Feels like {0}', 'wx.wind': '{0} m/s',
   'wx.hum': 'humidity {0}%', 'wx.sun': 'sunrise {0} · sunset {1}', 'wx.nocity': 'No city set', 'wx.nodata': 'No data', 'plugin.off': 'Plugin is off'};
@@ -1238,18 +1243,43 @@ const putHtml = (e, html) => { if (e._html !== html){ e._html = html; e.innerHTM
 const esc = t => String(t).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
 const setText = (sel, text) => all(sel).forEach(e => put(e, text));
 
-/// Диски, которые не помещаются по высоте, идут плотнее: полоса встаёт в строку справа от
-/// свободного места (класс tight). Проверка — только когда изменились число дисков или размер
+/// Диски. Малая карточка показывает свободное место или, по настройке, чтение и запись вместе с
+/// полосой занятости диска; большая — место, а под полосой чтение и запись отдельно. Разметка
+/// строится заново, только когда сменились диски: иначе полоса занятости двигалась бы рывками.
+function renderDrives(){
+  const disks = S.disks || [];
+  const mb = v => fmt(v, v != null && v < 99.95 ? 1 : 0);
+  all('.drives').forEach(e => {
+    const wide = e.closest('.card').classList.contains('k-W'), load = !wide && (W.disks || {}).mini === 'load';
+    putHtml(e, disks.map(d => `<div class="drive" data-arg="${d.l}"><div class="t"><b data-tip="disk.free" data-arg="${d.l}">${d.l}:</b>` +
+      `<span data-tip="disk.${load ? 'rate' : 'free'}" data-arg="${d.l}"></span><em data-tip="disk.temp" data-arg="${d.l}"></em></div>` +
+      `<div class="bar" style="--c:var(--ssd)" data-tip="disk.${load ? 'active' : 'used'}" data-arg="${d.l}"><i></i></div>` +
+      (wide ? `<div class="io"><span data-tip="disk.read" data-arg="${d.l}">${tr('read')} <b></b></span><span data-tip="disk.write" data-arg="${d.l}">${tr('write')} <b></b></span><small>${tr('mbs')}</small></div>` : '') +
+      '</div>').join(''));
+    disks.forEach((d, i) => {
+      const el = e.children[i], io = el.querySelectorAll('.io b');
+      put(el.querySelector('.t span'), load ? mb(d.r == null ? null : d.r + d.w) + ' ' + tr('mbs') : fmt(d.free) + ' ' + tr('gb'));
+      put(el.querySelector('.t em'), fmt(d.temp) + '°');
+      el.querySelector('.bar i').style.width = (load ? d.a || 0 : d.total ? (1 - d.free / d.total) * 100 : 0).toFixed(1) + '%';
+      if (io.length){ put(io[0], mb(d.r)); put(io[1], mb(d.w)); }
+    });
+    fitDrives(e);
+  });
+}
+
+/// Диски, которые не помещаются по высоте, идут плотнее: сначала убираются чтение и запись (класс
+/// noio), затем полоса встаёт в строку справа от свободного места (класс tight). Проверка — только когда изменились число дисков или размер
 /// списка, чтобы не пересчитывать разметку каждую секунду.
 function fitDrives(e){
   const key = e.childElementCount + '|' + e.clientWidth + '|' + e.clientHeight;
   if (e._fit === key || !e.firstElementChild) return;
   e._fit = key;
-  e.classList.remove('tight');
+  e.classList.remove('tight', 'noio');
   // высота от верха первого диска до низа последнего: при переполнении space-around уводит
   // строки и вверх, поэтому scrollHeight не годится
-  const span = e.lastElementChild.getBoundingClientRect().bottom - e.firstElementChild.getBoundingClientRect().top;
-  if (span > e.getBoundingClientRect().height + 1) e.classList.add('tight');
+  const over = () => e.lastElementChild.getBoundingClientRect().bottom - e.firstElementChild.getBoundingClientRect().top > e.getBoundingClientRect().height + 1;
+  if (over()) e.classList.add('noio');
+  if (over()) e.classList.add('tight');
 }
 
 /// Топ процессов. Малая карточка — один список по выбранному порядку, большая — тот же список со
@@ -1312,10 +1342,7 @@ function renderCards(){
   all('.vramBar').forEach(e => e.style.width = pct(S['vram.used'], S['vram.total']));
   setText('.dimm', (S.dimm || []).length ? 'DIMM ' + S.dimm.map(t => fmt(t) + '°').join(' · ') : '');
 
-  const drives = (S.disks || []).map(d =>
-    `<div class="drive"><div class="t"><b data-tip="disk.free" data-arg="${d.l}">${d.l}:</b><span data-tip="disk.free" data-arg="${d.l}">${fmt(d.free)} ${tr('gb')}</span><em data-tip="disk.temp" data-arg="${d.l}">${fmt(d.temp)}°</em></div>` +
-    `<div class="bar" style="--c:var(--ssd)" data-tip="disk.used" data-arg="${d.l}"><i style="width:${d.total ? (1 - d.free / d.total) * 100 : 0}%"></i></div></div>`).join('');
-  all('.drives').forEach(e => { putHtml(e, drives); fitDrives(e); });
+  renderDrives();
 
   // Claude: лимиты от мода, сессии из ~/.claude/sessions; busy — работает, idle — свободна,
   // остальное — ждёт ответа
@@ -1421,9 +1448,11 @@ function plan(){
   // второй раз не выходит: место берёт следующий по приоритету
   const used = new Set();
   const free = (id, i) => !used.has(id) && !places.some((p, j) => j !== i && p.m === id);
+  // диски в малое место выходят по нагрузке, только если малая карточка её показывает
+  const fits = (id, kind) => id !== 'disks' || kind === 'W' || (W.disks || {}).mini === 'load';
   places.forEach((slot, i) => {
     const {k: kind, c: span, r: rows, split} = spots[i];
-    const ts = kind === 'F' && !split ? [] : Array.isArray(slot.t) ? slot.t : slot.t ? [slot.t] : [];
+    const ts = (kind === 'F' && !split ? [] : Array.isArray(slot.t) ? slot.t : slot.t ? [slot.t] : []).filter(id => fits(id, kind));
     const t = ts.find(id => active[id] && free(id, i)) || (PREVIEW && P.force ? ts.find(id => free(id, i)) : null);
     if (t) used.add(t);
     if (t && kind === 'F'){

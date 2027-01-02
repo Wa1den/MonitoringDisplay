@@ -25,7 +25,7 @@ public static class Loc
     /// old file would hide a reworded string; a mismatched version rewrites the two built-in
     /// files, added languages are left alone.
     /// </summary>
-    const string Version = "11";
+    const string Version = "13";
 
     const string VersionKey = "_version";
     const string NameKey = "_name";
@@ -284,6 +284,7 @@ public static class Loc
         ("cond.weather", "вероятны осадки", "rain or snow is likely"),
         ("cond.claude", "сессия работает или ждёт ответа", "a session works or waits for an answer"),
         ("cond.player", "играет музыка", "music plays"),
+        ("cond.disks", "нагрузка диска выше порога", "a drive's load is above the threshold"),
         ("cond.net", "трафик выше порога", "traffic is above the threshold"),
         ("cond.procs", "загрузка CPU выше порога", "CPU load is above the threshold"),
 
@@ -370,6 +371,7 @@ public static class Loc
         ("layout.trigger.split", "Пока условие выполнено, виджет занимает малое место справа, а основной сужается.",
                                  "While the condition holds, the widget takes a small place on the right and the main one narrows."),
         ("layout.trigger.none", "нет", "none"),
+        ("layout.trigger.disks", "{0}, если малая карточка показывает нагрузку", "{0}, if the small card shows the load"),
         ("layout.trigger.item", "{0}, когда {1}", "{0} when {1}"),
 
         ("header.header", "Шапка", "Header"),
@@ -480,7 +482,15 @@ public static class Loc
         ("mem.vram", "Цвет видеопамяти", "Video memory colour"),
         ("mem.vram.gpu", "Как у виджета GPU", "Same as the GPU widget"),
 
-        ("disks.color.note", "Цвет метки и полос заполнения.", "Colour of the mark and the fill bars."),
+        ("disks.color.note", "Цвет метки и полос.", "Colour of the mark and the bars."),
+        ("disks.mini", "Малая карточка", "Small card"),
+        ("disks.mini.space", "Занятое место", "Used space"),
+        ("disks.mini.load", "Нагрузка", "Load"),
+        ("disks.mini.note", "Нагрузка — чтение и запись вместе, полоса показывает долю времени, когда диск занят. Большая карточка показывает место, а чтение и запись отдельно, если хватает высоты.",
+                            "Load is reads and writes together; the bar shows the share of time the drive is busy. The large card shows the space, with reads and writes apart when it is tall enough."),
+        ("disks.trigger", "Порог нагрузки", "Load threshold"),
+        ("disks.trigger.note", "Виджет по условию появляется, когда самый нагруженный из показанных дисков занят не меньше этой доли времени дольше 3 секунд, и скрывается через 10 секунд после спада. В малом месте условие работает, только если малая карточка показывает нагрузку.",
+                               "The conditional widget appears when the busiest of the drives shown is busy for at least this share of time for over 3 seconds, and hides 10 seconds after it drops. In a small place the condition works only if the small card shows the load."),
         ("disks.note", "Датчик температуры AIDA64 подбирается по модели диска. Для дисков одной модели его может потребоваться выбрать вручную.",
                        "The AIDA64 temperature sensor is matched by the drive's model. For drives of one model it may have to be chosen by hand."),
         ("disks.size", "{0}:  {1} ГБ", "{0}:  {1} GB"),
@@ -777,6 +787,10 @@ public static class Loc
         ("tip.disk.free", "Свободно на диске {0}", "Free on drive {0}"),
         ("tip.disk.temp", "Температура диска {0}", "Drive {0} temperature"),
         ("tip.disk.used", "Заполнение диска {0}", "Drive {0} fill"),
+        ("tip.disk.read", "Чтение с диска {0}", "Reads from drive {0}"),
+        ("tip.disk.write", "Запись на диск {0}", "Writes to drive {0}"),
+        ("tip.disk.rate", "Чтение и запись диска {0}", "Reads and writes of drive {0}"),
+        ("tip.disk.active", "Доля времени, когда диск {0} занят", "Share of time drive {0} is busy"),
         ("tip.claude.h5", "Лимит Claude на 5 часов", "Claude 5-hour limit"),
         ("tip.claude.wk", "Недельный лимит Claude", "Claude weekly limit"),
         ("tip.claude.h5reset", "Сброс лимита на 5 часов", "5-hour limit reset"),
@@ -823,6 +837,8 @@ public static class Loc
         ("tip.bat.device", "Заряд устройства", "Device charge"),
         ("panel.mem", "Память", "Memory"),
         ("panel.disks", "Диски", "Storage"),
+        ("panel.read", "чт.", "read"),
+        ("panel.write", "зап.", "write"),
         ("panel.net", "Сеть", "Network"),
         ("panel.procs", "Процессы", "Processes"),
         ("panel.mb", "МБ", "MB"),

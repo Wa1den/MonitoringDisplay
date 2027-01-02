@@ -66,6 +66,9 @@ public sealed class WidgetStyle
     /// <summary>Game: the chart drawn as "bars" instead of a line; empty is the line.</summary>
     public string ChartStyle { get; set; } = "";
 
+    /// <summary>Drives: what the small card shows, "load" (reads and writes) or the free space (empty).</summary>
+    public string DisksMini { get; set; } = "";
+
     /// <summary>Process top: what the small and large cards sort by, "mem" or the processor (empty).</summary>
     public string Sort { get; set; } = "";
 }
@@ -146,6 +149,8 @@ public static class WidgetOptions
 
     public static string Sort(Config c) => Get(c, "procs").Sort == "mem" ? "mem" : "cpu";
 
+    public static string DisksMini(Config c) => Get(c, "disks").DisksMini == "load" ? "load" : "space";
+
     public static bool Axis(Config c, string id, bool mini) =>
         (mini ? Get(c, id).AxisMini : Get(c, id).Axis) ?? id == "fps";
 
@@ -180,6 +185,7 @@ public static class WidgetOptions
         xaxis = id != "fps" || TimeAxis(c),
         bars = id == "fps" && Bars(c),
         sort = id == "procs" ? Sort(c) : null,
+        mini = id == "disks" ? DisksMini(c) : null,
         // верх шкалы игры: 0 — по данным
         max = id != "fps" || DynamicScale(c) ? 0 : Chart(c, id) == "fps" ? FpsMax(c) : FrameMax(c)
     });
