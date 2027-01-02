@@ -62,6 +62,7 @@ public sealed class Host : IDisposable
     /// <summary>The track for the window's status readout.</summary>
     public Track? Track => _media.Current;
     readonly DiskSource _disks;
+    readonly DiskActivity _diskActivity = new();
     readonly PanelWindow _window;
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly CancellationTokenSource _cancel = new();
@@ -533,6 +534,28 @@ public sealed class Host : IDisposable
         return now < _netBusyUntil;
     }
 
+    DateTime _diskBusySince = DateTime.MinValue, _diskBusyUntil = DateTime.MinValue;
+
+    /// <summary>
+    /// The condition of the drives widget: the busiest of the drives shown at or above the
+    /// threshold for 3 s in a row, held 10 s after it drops, as with the network. In a small
+    /// place the page also wants the card set to show the load.
+    /// </summary>
+    bool DisksBusy(double active)
+    {
+        var now = DateTime.UtcNow;
+        if (active >= _config.DisksTriggerLoad)
+        {
+            if (_diskBusySince == DateTime.MinValue) _diskBusySince = now;
+            if (now - _diskBusySince >= TimeSpan.FromSeconds(3)) _diskBusyUntil = now.AddSeconds(10);
+        }
+        else
+        {
+            _diskBusySince = DateTime.MinValue;
+        }
+        return now < _diskBusyUntil;
+    }
+
     int? _updatedFrom;
 
     /// <summary>
@@ -744,7 +767,12 @@ public sealed class Host : IDisposable
             _nextDisks = DateTime.UtcNow.AddSeconds(10);
             _diskList = _disks.Read(a);
         }
-        s["disks"] = _diskList.Select(d => new { l = d.Letter, free = d.FreeGb, total = d.TotalGb, temp = d.Sensor != null ? a.Num(d.Sensor) : null }).ToArray();
+        var diskLoad = _diskActivity.Read(_diskList.Select(d => d.Letter).Distinct());
+        s["disks"] = _diskList.Select(d => (Disk: d, Load: diskLoad.GetValueOrDefault(d.Letter))).Select(x => new
+        {
+            l = x.Disk.Letter, free = x.Disk.FreeGb, total = x.Disk.TotalGb, temp = x.Disk.Sensor != null ? a.Num(x.Disk.Sensor) : null,
+            r = x.Load?.Read, w = x.Load?.Write, a = x.Load?.Active
+        }).ToArray();
 
         s["weather"] = _weather == null ? null : PageWeather(_weather);
         s["weather.nocity"] = _config.WeatherCity.Length == 0;
@@ -795,6 +823,7 @@ public sealed class Host : IDisposable
         var active = new Dictionary<string, bool>
         {
             ["player"] = _media.Active, ["claude"] = _claude.Active, ["net"] = NetBusy(down, up),
+            ["disks"] = DisksBusy(diskLoad.Values.Select(d => d.Active).DefaultIfEmpty().Max()),
             ["procs"] = CpuBusy(s["cpu.load"] as double?), ["weather"] = _weather?.RainSoon(_config.WeatherTriggerChance) == true
         };
         s["active"] = active;

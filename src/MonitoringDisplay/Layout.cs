@@ -251,7 +251,7 @@ public static class Layouts
         new("gpu", new[] { SlotKind.Wide, SlotKind.Small }, false),
         new("fps", new[] { SlotKind.Full, SlotKind.Wide, SlotKind.Small }, false),
         new("mem", new[] { SlotKind.Wide, SlotKind.Small }, false),
-        new("disks", new[] { SlotKind.Wide, SlotKind.Small }, false),
+        new("disks", new[] { SlotKind.Wide, SlotKind.Small }, true),
         new("claude", new[] { SlotKind.Full, SlotKind.Wide, SlotKind.Small }, true),
         new("player", new[] { SlotKind.Full, SlotKind.Wide, SlotKind.Small }, true),
         new("net", new[] { SlotKind.Wide, SlotKind.Small }, true),

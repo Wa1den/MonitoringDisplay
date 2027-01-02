@@ -776,7 +776,9 @@ public sealed partial class MainWindow : Window
                     string label = at == 0 ? T("layout.trigger") : T("layout.trigger.next", at + 1);
                     string note = at > 0 ? T("layout.trigger.order") : kind == SlotKind.Full ? T("layout.trigger.split") : T("layout.trigger.note");
                     children.Add(Ui.Combo(label, items, current,
-                        id => id.Length == 0 ? T("layout.trigger.none") : Layouts.Find(id) is { } w ? T("layout.trigger.item", w.Title, w.Condition) : Name(id), id =>
+                        id => id.Length == 0 ? T("layout.trigger.none")
+                            : id == "disks" && triggerKind == SlotKind.Small && WidgetOptions.DisksMini(_settings) != "load" ? T("layout.trigger.disks", Name(id))
+                            : Layouts.Find(id) is { } w ? T("layout.trigger.item", w.Title, w.Condition) : Name(id), id =>
                         {
                             if (_rebuildingUi || id == current) return;
                             if (id.Length == 0) slot.Triggers.RemoveAt(at);
@@ -1910,7 +1912,20 @@ public sealed partial class MainWindow : Window
         sensorIds.AddRange(sensors.Select(s => s.Id));
         string SensorCaption(string id) => id.Length == 0 ? T("disks.auto") : id + " — " + sensors.First(s => s.Id == id).Label;
 
-        var stack = Stack(Warning("disks"), Card(Ui.Header(T("nav.disks")), ColorPicker("disks", T("disks.color.note")), Ui.Note(T("disks.note"))));
+        var stack = Stack(Warning("disks"), Card(Ui.Header(T("nav.disks")), ColorPicker("disks", T("disks.color.note")),
+            Ui.Combo(T("disks.mini"), new[] { "space", "load" }, WidgetOptions.DisksMini(_settings), v => T("disks.mini." + v), v =>
+            {
+                if (_rebuildingUi) return;
+                WidgetOptions.Edit(_settings, "disks").DisksMini = v;
+                WidgetEdited();
+            }, T("disks.mini.note")),
+            Ui.Slider(T("disks.trigger"), _settings.DisksTriggerLoad, 5, 100, 5, v =>
+            {
+                if (_rebuildingUi) return;
+                _settings.DisksTriggerLoad = v;
+                Touch();
+            }, " %", T("disks.trigger.note")),
+            Ui.Note(T("disks.note"))));
 
         foreach (var (letter, size) in fixedDrives)
         {
